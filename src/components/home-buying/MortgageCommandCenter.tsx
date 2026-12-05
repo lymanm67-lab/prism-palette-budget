@@ -12,24 +12,23 @@ const money = (n: number) =>
 
 /* ---------------- data (from the Mortgage Command Center binder, 7/17/26) ---------------- */
 
-const AS_OF = 'Aug 3, 2026';
-const PROGRAM = { enrolled: 27578.25, resolved: 23020.99, remaining: 4557.26, pctResolved: 83.48 };
-const ACCOUNT_COUNTS = { total: 14, resolved: 10, active: 5 };
+const AS_OF = 'Dec 5, 2026';
+const PROGRAM = { enrolled: 27578.25, resolved: 27578.25, remaining: 0, pctResolved: 100 };
+const ACCOUNT_COUNTS = { total: 14, resolved: 14, active: 0 };
 
 /* Snowball method: smallest balance first */
 const ACCOUNTS = [
-  { name: 'Discover', status: 'Payment Plan In Progress', kind: 'plan', balance: 208.28, payment: '$100.00 (9/21)\n$108.28 (10/21)', remaining: '2', payoff: 'Oct 21, 2026' },
-  { name: "Kohl's / Capital One", status: 'Settlement In Progress', kind: 'settle', balance: 479.00, payment: '$100.00', remaining: '5', payoff: 'Dec 2026' },
-  { name: 'Affirm', status: 'Payment Plan In Progress', kind: 'plan', balance: 816.00, payment: '$136.14', remaining: '6', payoff: 'Jan 2027 Final Pmt ~$135.30' },
-  { name: 'Upstart / LVNV Funding (1838-224)', status: 'Resolved — Payments Pending', kind: 'plan', balance: 1487.80, payment: '$371.95', remaining: '4', payoff: 'Dec 10, 2026' },
-  { name: 'GLA Collection (INTEG Health System PC)', status: 'Payment Plan In Progress', kind: 'plan', balance: 1566.18, payment: '$250.00', remaining: '7 (Est.)', payoff: 'Feb 2027 Final Pmt ~$66.18' },
+  { name: 'Discover', status: 'Paid in Full', kind: 'paid', balance: 0, payment: '—', remaining: '0', payoff: 'Oct 21, 2026' },
+  { name: "Kohl's / Capital One", status: 'Paid in Full', kind: 'paid', balance: 0, payment: '—', remaining: '0', payoff: 'Oct 30, 2026' },
+  { name: 'Affirm', status: 'Paid in Full', kind: 'paid', balance: 0, payment: '—', remaining: '0', payoff: 'Oct 1, 2026' },
+  { name: 'Upstart / LVNV Funding (1838-224)', status: 'Paid in Full', kind: 'paid', balance: 0, payment: '—', remaining: '0', payoff: 'Dec 10, 2026' },
+  { name: 'GLA Collection (INTEG Health System PC)', status: 'Paid in Full', kind: 'paid', balance: 0, payment: '—', remaining: '0', payoff: 'Oct 30, 2026' },
 ];
-const TOTAL_REMAINING = 4557.26;
+const TOTAL_REMAINING = 0;
 
 const DECLINE = [
   { m: 'AUG 2026', v: 4557 }, { m: 'SEP 2026', v: 4071 }, { m: 'OCT 2026', v: 3113 },
-  { m: 'NOV 2026', v: 2147 }, { m: 'DEC 2026', v: 1289 }, { m: 'JAN 2027', v: 452 },
-  { m: 'FEB 2027', v: 66 }, { m: 'MAR 2027', v: 0 },
+  { m: 'NOV 2026', v: 2147 }, { m: 'DEC 2026', v: 0 },
 ];
 
 const ALLOC = [
@@ -41,6 +40,11 @@ const ALLOC = [
 ];
 
 const ARCHIVED = [
+  { name: 'Discover', note: 'Oct 21, 2026', badge: 'PAID' },
+  { name: "Kohl's / Capital One", note: 'Oct 30, 2026', badge: 'PAID' },
+  { name: 'Affirm', note: 'Oct 1, 2026', badge: 'PAID' },
+  { name: 'Upstart / LVNV Funding', note: 'Dec 10, 2026', badge: 'PAID' },
+  { name: 'GLA Collection (INTEG Health System PC)', note: 'Oct 30, 2026', badge: 'PAID' },
   { name: 'Capital One (5178)', note: 'Removed from Report' },
   { name: 'NetCredit', note: 'Removed from Report' },
   { name: 'USAA', note: 'Removed from Report' },
@@ -53,28 +57,28 @@ const CAL_MONTHS = ['JUL 2026', 'AUG 2026', 'SEP 2026', 'OCT 2026', 'NOV 2026', 
 const CAL_ROWS: { name: string; color: string; vals: (string)[] }[] = [
   { name: 'Discover', color: 'hsl(var(--prism-orange))', vals: ['–', '–', '$100', '$108', '–', '–', '–', '–', '–', '–'] },
   { name: "Kohl's / Capital One", color: 'hsl(var(--prism-amber))', vals: ['$100', '$100', '$100', '$100', '$100', '$79', '–', '–', '–', '–'] },
-  { name: 'Affirm', color: 'hsl(280 60% 50%)', vals: ['–', '$136', '$136', '$136', '$136', '$136', '$135', '–', '–', '–'] },
+  { name: 'Affirm', color: 'hsl(280 60% 50%)', vals: ['–', '$136', '$136', '$136', '$136', '$136', '–', '–', '–', '–'] },
   { name: 'Upstart / LVNV', color: 'hsl(var(--prism-navy))', vals: ['–', '–', '$372', '$372', '$372', '$372', '–', '–', '–', '–'] },
-  { name: 'GLA Collection*', color: 'hsl(152 60% 38%)', vals: ['$250', '$250', '$250', '$250', '$250', '$250', '$250', '$66', '–', '–'] },
+  { name: 'GLA Collection*', color: 'hsl(152 60% 38%)', vals: ['$250', '$250', '$250', '$250', '$250', '$250', '–', '–', '–', '–'] },
 ];
-const CAL_TOTALS = ['$350', '$486', '$958', '$966', '$858', '$837', '$385', '$66', '–', '–'];
+const CAL_TOTALS = ['$350', '$486', '$958', '$966', '$858', '$837', '–', '–', '–', '–'];
 
 
 
 const MILESTONES = [
   { date: 'AUG 26, 2026', title: 'Synchrony / PayPal', note: 'Paid in Full', done: true },
   { date: 'OCT 21, 2026', title: 'Discover', note: 'Paid in Full', done: true },
-  { date: 'JAN 2027', title: 'Affirm', note: 'Estimated Paid in Full ($136.14/mo)', accent: true },
-  { date: 'DEC 2026', title: "Kohl's / Capital One", note: 'Estimated Paid in Full', accent: true },
-  { date: 'DEC 10, 2026', title: 'Upstart / LVNV Funding', note: 'Paid in Full' },
-  { date: 'FEB 2027', title: 'GLA Collection', note: 'Estimated Paid in Full · Deletion from Credit Reports Agreed After Payoff' },
+  { date: 'OCT 1, 2026', title: 'Affirm', note: 'Paid in Full', done: true },
+  { date: 'OCT 30, 2026', title: "Kohl's / Capital One", note: 'Paid in Full', done: true },
+  { date: 'OCT 30, 2026', title: 'GLA Collection', note: 'Paid in Full · Deletion from Credit Reports Agreed After Payoff', done: true },
+  { date: 'DEC 10, 2026', title: 'Upstart / LVNV Funding', note: 'Paid in Full', done: true },
   { date: 'JUNE 2027', title: 'Mortgage Pre-Approval', note: '& Home Purchase Goal', home: true },
 ];
 
 const CHECKLIST = [
   { label: 'Pay all accounts as agreed', done: true },
   { label: 'GLA payoff & deletion verification (Feb–Mar 2027)', done: true },
-  { label: 'Confirm all accounts show $0 balance', done: false },
+  { label: 'Confirm all accounts show $0 balance', done: true },
   { label: 'Pull all 3 credit reports (May 2027)', done: false },
   { label: 'Ensure all negative items removed / updated', done: false },
   { label: 'Maintain low credit utilization', done: true },
@@ -127,7 +131,7 @@ export default function MortgageCommandCenter() {
             Your Roadmap to Homeownership — Target Date: June 2027
           </div>
           <div className="text-[11px] font-semibold text-prism-on-dark-muted mt-1">
-            Remaining debt {money(PROGRAM.remaining)} as of {AS_OF}
+            All Gitmeid accounts paid in full as of {AS_OF}
           </div>
 
         </div>
@@ -187,15 +191,13 @@ export default function MortgageCommandCenter() {
             </div>
             <div className="text-center">
               <div className="text-[11px] font-extrabold mb-1">{money(PROGRAM.remaining)}</div>
-              <div className="mx-auto w-full bg-sky-500 rounded-t-md grid place-items-center" style={{ height: '48px' }}>
-                <span className="text-prism-on-dark font-extrabold text-xs">16.52%</span>
-              </div>
+              <div className="mx-auto w-full bg-sky-500/25 rounded-t-md" style={{ height: '6px' }} />
               <div className="text-[10px] font-bold uppercase text-muted-foreground mt-1 leading-tight">Remaining<br />Balance</div>
             </div>
           </div>
         </Panel>
 
-        <Panel title="Balance Allocation">
+        <Panel title="Final Payoff Allocation">
           <div className="flex items-center gap-4">
             <div className="relative h-28 w-28 shrink-0 rounded-full" style={{ background: `conic-gradient(${conic})` }}>
               <div className="absolute inset-[24%] rounded-full bg-card grid place-items-center text-center">
@@ -218,14 +220,14 @@ export default function MortgageCommandCenter() {
           </div>
           <div className="mt-4 flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2">
             <ShieldCheck className="h-5 w-5 text-emerald-600 shrink-0" />
-            <span className="text-[11px]">You&apos;re in the final stretch! Stay focused and finish strong.</span>
+            <span className="text-[11px]">All accounts paid in full — keep every settlement letter and confirmation on file.</span>
           </div>
         </Panel>
       </div>
 
-      {/* 2 — WHAT I STILL OWE */}
+      {/* 2 — WHAT I OWE — ALL PAID IN FULL */}
       <div className="grid gap-3">
-        <Panel title="Account Status Summary">
+        <Panel title="Account Status Summary — All Paid in Full">
           <div className="overflow-x-auto">
             <table className="w-full text-[11px] border-collapse">
               <thead>
@@ -237,9 +239,9 @@ export default function MortgageCommandCenter() {
               </thead>
               <tbody>
                 {ACCOUNTS.map((a) => (
-                  <tr key={a.name} className={a.kind === 'settle' ? 'bg-prism-amber/10' : undefined}>
+                  <tr key={a.name} className={a.kind === 'paid' ? 'bg-emerald-700/5' : undefined}>
                     <td className="border border-border px-2 py-2 font-bold">{a.name}</td>
-                    <td className={`border border-border px-2 py-2 font-bold ${a.kind === 'settle' ? 'text-prism-orange' : 'text-prism-navy dark:text-prism-teal'}`}>
+                    <td className={`border border-border px-2 py-2 font-bold ${a.kind === 'paid' ? 'text-emerald-700 dark:text-emerald-400' : 'text-prism-navy dark:text-prism-teal'}`}>
                       {a.status}
                     </td>
                     <td className="border border-border px-2 py-2 text-center tabular-nums">{money(a.balance)}</td>
@@ -251,8 +253,8 @@ export default function MortgageCommandCenter() {
                 <tr className="bg-muted/60 font-extrabold">
                   <td className="border border-border px-2 py-2 text-right" colSpan={2}>Total Remaining Balance</td>
                   <td className="border border-border px-2 py-2 text-center tabular-nums">{money(TOTAL_REMAINING)}</td>
-                  <td className="border border-border px-2 py-2 text-right" colSpan={2}>Weighted Avg. Payoff</td>
-                  <td className="border border-border px-2 py-2 text-center">Feb 2027</td>
+                  <td className="border border-border px-2 py-2 text-right" colSpan={2}>Status</td>
+                  <td className="border border-border px-2 py-2 text-center font-extrabold text-emerald-700 dark:text-emerald-400">Paid in Full</td>
                 </tr>
               </tbody>
             </table>
@@ -297,12 +299,12 @@ export default function MortgageCommandCenter() {
             </table>
           </div>
           <div className="text-[9px] text-muted-foreground mt-2">
-            Snowball order (smallest balance first): 1) Discover · 2) Kohl&apos;s · 3) Affirm · 4) Upstart / LVNV · 5) GLA Collection — roll each freed payment into the next account.<br />
-            *GLA Collection (INTEG Health System PC · Acct Ref 25028855 · DOS 07/19/23): $250.00/month. Final pmt ~ $66.18 in Feb 2027.
+            Snowball order (smallest balance first): 1) Discover · 2) Kohl&apos;s · 3) Affirm · 4) Upstart / LVNV · 5) GLA Collection — each freed payment rolled into the next account.<br />
+            *GLA Collection (INTEG Health System PC · Acct Ref 25028855 · DOS 07/19/23): $250.00/month. All accounts paid in full — no payments scheduled after Dec 2026.
           </div>
         </Panel>
 
-        <Panel title="Total Balance Decline (All Active Accounts)">
+        <Panel title="Total Balance Decline (All Accounts)">
           <div className="h-52">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={DECLINE} margin={{ top: 18, right: 12, left: -12, bottom: 0 }}>
@@ -317,7 +319,7 @@ export default function MortgageCommandCenter() {
             </ResponsiveContainer>
           </div>
           <div className="text-center text-xs font-extrabold italic text-prism-navy dark:text-prism-teal mt-2">
-            On track to be 100% debt resolved before June 2027!
+            100% debt resolved — every account paid in full.
           </div>
         </Panel>
       </div>
@@ -334,12 +336,12 @@ export default function MortgageCommandCenter() {
                   ) : m.done ? (
                     <CheckCircle2 className="h-5 w-5 text-emerald-600" />
                   ) : (
-                    <Circle className={`h-5 w-5 ${m.accent ? 'text-prism-amber' : 'text-prism-navy dark:text-prism-teal'}`} strokeWidth={2.5} />
+                    <Circle className="h-5 w-5 text-prism-navy dark:text-prism-teal" strokeWidth={2.5} />
                   )}
                   {i < MILESTONES.length - 1 && <span className="flex-1 w-px bg-emerald-600/40 mt-1" />}
                 </div>
                 <div className="grid grid-cols-[86px_1fr] gap-2 flex-1 pb-1">
-                  <div className={`text-[10px] font-extrabold ${m.accent ? 'text-prism-amber' : m.done ? 'text-emerald-700 dark:text-emerald-400' : 'text-prism-navy dark:text-prism-teal'}`}>{m.date}</div>
+                  <div className={`text-[10px] font-extrabold ${m.done ? 'text-emerald-700 dark:text-emerald-400' : 'text-prism-navy dark:text-prism-teal'}`}>{m.date}</div>
                   <div>
                     <div className="text-[10px] font-bold leading-tight">{m.title}</div>
                     <div className="text-[10px] text-muted-foreground leading-tight">{m.note}</div>
