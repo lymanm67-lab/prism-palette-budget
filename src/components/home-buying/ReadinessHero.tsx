@@ -5,7 +5,7 @@ import { loadMortgageFico, qualifyingFico, eligiblePrograms, BUREAU_MODEL } from
 
 interface ReadinessHeroProps {
   checklistPct: number;
-  metrics: { label: string; value: string; pct: number; color: string }[];
+  metrics: { label: string; value: string; pct: number; color: string; detail?: string }[];
 }
 
 export default function ReadinessHero({ checklistPct, metrics }: ReadinessHeroProps) {
@@ -56,6 +56,11 @@ export default function ReadinessHero({ checklistPct, metrics }: ReadinessHeroPr
         </div>
 
 
+        <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-muted-foreground">
+          {metrics.filter((m) => m.detail).map((m) => (
+            <p key={m.label}><span className="font-semibold text-foreground">{m.label}: </span>{m.detail}</p>
+          ))}
+        </div>
         {qualifying !== null && (
           <div className="mt-5 pt-5 border-t border-border/40 flex flex-col lg:flex-row gap-4 lg:items-center">
             <div className="rounded-lg border border-prism-amber/40 bg-prism-amber/5 px-4 py-2.5 shrink-0">

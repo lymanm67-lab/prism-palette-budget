@@ -1,4 +1,5 @@
 # Roadmap
+- [x] Calibrate FHA readiness down payment and back-end DTI; verify tests and signed-in figures
 - [x] Add property market, sale/tax history, reported-crime comparisons and sourced climate assessment (public lookup plus sourced manual records; no licensed feeds)
 - [x] Verify property intelligence calculations, saving and public-source retrieval
 - [x] Update and verify the shared Gitmeid fee schedule without changing paid-off creditor debts

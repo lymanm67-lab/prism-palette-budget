@@ -1,4 +1,5 @@
 # Project Architecture Rules
+- Home-buying readiness uses the pure tested readiness engine with saved FHA guardrails, applicant gross pay and deduplicated outstanding contractual debts (deferred student loans included); living expenses never enter mortgage DTI and SBA exclusion requires lender confirmation.
 - Estimated fixed-term debt repayment schedules use the shared debt amortization engine with planned prior payments and monthly interest; budgets store the resulting payments, never mark estimated repayments as actual payments.
 - Confirmed future debt overrides live in the tested futureDebtPayments module; use them for the affected months without changing current balances or marking planned payments actual.
 - Gitmeid/BetrLink fee projections and calendars use gitmeidFeePayment in futureDebtPayments; monthly fees replace separate lump-sum reserves and never reopen paid-off creditor debts.
