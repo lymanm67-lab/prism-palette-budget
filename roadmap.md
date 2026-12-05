@@ -1,4 +1,6 @@
 # Roadmap
+- [x] Add daily public property scans and pasted realtor email alerts to Home Purchase
+- [x] Repair the test-runner graphics setup and rerun focused property-alert tests
 - [x] Add confirmed $387 October carryover and automatic affordable monthly bucket balancing
 - [x] Remove supplemental Retirement & HSA funding; cover expenses first, then prioritize Emergency to its existing target
 - [x] Set Deductibles & Emergency current balance to confirmed $607, not a monthly contribution

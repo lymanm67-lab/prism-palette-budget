@@ -1,24 +1,29 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { z } from "npm:zod@3";
+import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
+const responseHeaders = {
+  ...corsHeaders,
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Content-Type": "application/json",
 };
-
 const FIRECRAWL_V2 = "https://api.firecrawl.dev/v2";
 
-interface Filters {
-  location: string;
-  minPrice?: number;
-  maxPrice?: number;
-  beds?: number;
-  baths?: number;
-  minSqft?: number;
-  style?: string;
-  needsGarage?: boolean;
-  needsBasement?: boolean;
-}
-
+const filtersSchema = z.object({
+  location: z.string().trim().min(2).max(120),
+  minPrice: z.number().nonnegative().max(10000000).optional(),
+  maxPrice: z.number().positive().max(10000000).optional(),
+  beds: z.number().int().min(0).max(20).optional(),
+  baths: z.number().min(0).max(20).optional(),
+  minSqft: z.number().int().min(0).max(100000).optional(),
+  style: z.string().max(80).optional(),
+  needsGarage: z.boolean().optional(),
+  needsBasement: z.boolean().optional(),
+});
+const requestSchema = z.union([z.object({ scheduled: z.literal(true) }), filtersSchema]);
+type Filters = z.infer<typeof filtersSchema>;
 type Source = "redfin" | "realtor" | "homes";
 
 interface RawListing {
@@ -27,56 +32,47 @@ interface RawListing {
   beds?: number;
   baths?: number;
   sqft?: number;
+  coveredParking?: number;
+  lotAcres?: number;
   style?: string;
   url: string;
 }
+interface Listing extends RawListing { source: Source; sources?: Source[] }
 
-interface Listing extends RawListing {
-  source: Source;
-  sources?: Source[];
+const slug = (value: string) => encodeURIComponent(value.trim());
+const slugDash = (value: string) => value.trim().toLowerCase().replace(/,/g, "").replace(/\s+/g, "-");
+
+function buildRedfinUrl(filters: Filters) {
+  const parts: string[] = [];
+  if (filters.minPrice) parts.push(`min-price=${Math.round(filters.minPrice / 1000)}k`);
+  if (filters.maxPrice) parts.push(`max-price=${Math.round(filters.maxPrice / 1000)}k`);
+  if (filters.beds) parts.push(`min-beds=${filters.beds}`);
+  if (filters.baths) parts.push(`min-baths=${filters.baths}`);
+  if (filters.minSqft) parts.push(`min-sqft=${filters.minSqft}-sqft`);
+  if (filters.needsGarage) parts.push("has-garage");
+  if (filters.needsBasement) parts.push("has-basement");
+  return `https://www.redfin.com/search/${slug(filters.location)}${parts.length ? `/filter/${parts.join(",")}` : ""}`;
 }
-
-function slug(s: string) { return encodeURIComponent(s.trim()); }
-function slugDash(s: string) { return s.trim().toLowerCase().replace(/,/g, "").replace(/\s+/g, "-"); }
-
-function buildRedfinUrl(f: Filters): string {
-  const filters: string[] = [];
-  if (f.minPrice) filters.push(`min-price=${Math.round(f.minPrice / 1000)}k`);
-  if (f.maxPrice) filters.push(`max-price=${Math.round(f.maxPrice / 1000)}k`);
-  if (f.beds) filters.push(`min-beds=${f.beds}`);
-  if (f.baths) filters.push(`min-baths=${f.baths}`);
-  if (f.minSqft) filters.push(`min-sqft=${f.minSqft}-sqft`);
-  if (f.needsGarage) filters.push(`has-garage`);
-  if (f.needsBasement) filters.push(`has-basement`);
-  const filterPart = filters.length ? `/filter/${filters.join(",")}` : "";
-  return `https://www.redfin.com/search/${slug(f.location)}${filterPart}`;
-}
-
-function buildRealtorUrl(f: Filters): string {
-  // Realtor.com format: /realestateandhomes-search/<location-slug>/beds-N/baths-N/price-min-max/sqft-min
-  const parts: string[] = [`https://www.realtor.com/realestateandhomes-search/${slugDash(f.location)}`];
-  if (f.beds) parts.push(`beds-${f.beds}`);
-  if (f.baths) parts.push(`baths-${f.baths}`);
-  if (f.minPrice || f.maxPrice) {
-    parts.push(`price-${f.minPrice ?? "na"}-${f.maxPrice ?? "na"}`);
-  }
-  if (f.minSqft) parts.push(`sqft-${f.minSqft}`);
+function buildRealtorUrl(filters: Filters) {
+  const parts = [`https://www.realtor.com/realestateandhomes-search/${slugDash(filters.location)}`];
+  if (filters.beds) parts.push(`beds-${filters.beds}`);
+  if (filters.baths) parts.push(`baths-${filters.baths}`);
+  if (filters.minPrice || filters.maxPrice) parts.push(`price-${filters.minPrice ?? "na"}-${filters.maxPrice ?? "na"}`);
+  if (filters.minSqft) parts.push(`sqft-${filters.minSqft}`);
   return parts.join("/");
 }
-
-function buildHomesUrl(f: Filters): string {
-  // Homes.com format: /<location-slug>/homes-for-sale/?min_price=&max_price=&min_beds=&min_baths=
-  const qs = new URLSearchParams();
-  if (f.minPrice) qs.set("min_price", String(f.minPrice));
-  if (f.maxPrice) qs.set("max_price", String(f.maxPrice));
-  if (f.beds) qs.set("min_beds", String(f.beds));
-  if (f.baths) qs.set("min_baths", String(f.baths));
-  if (f.minSqft) qs.set("min_sqft", String(f.minSqft));
-  const q = qs.toString();
-  return `https://www.homes.com/${slugDash(f.location)}/homes-for-sale/${q ? "?" + q : ""}`;
+function buildHomesUrl(filters: Filters) {
+  const query = new URLSearchParams();
+  if (filters.minPrice) query.set("min_price", String(filters.minPrice));
+  if (filters.maxPrice) query.set("max_price", String(filters.maxPrice));
+  if (filters.beds) query.set("min_beds", String(filters.beds));
+  if (filters.baths) query.set("min_baths", String(filters.baths));
+  if (filters.minSqft) query.set("min_sqft", String(filters.minSqft));
+  const suffix = query.toString();
+  return `https://www.homes.com/${slugDash(filters.location)}/homes-for-sale/${suffix ? `?${suffix}` : ""}`;
 }
 
-const SCHEMA = {
+const listingSchema = {
   type: "object",
   properties: {
     listings: {
@@ -84,13 +80,9 @@ const SCHEMA = {
       items: {
         type: "object",
         properties: {
-          address: { type: "string" },
-          price: { type: "number" },
-          beds: { type: "number" },
-          baths: { type: "number" },
-          sqft: { type: "number" },
-          style: { type: "string" },
-          url: { type: "string" },
+          address: { type: "string" }, price: { type: "number" }, beds: { type: "number" }, baths: { type: "number" },
+          sqft: { type: "number" }, coveredParking: { type: "number" }, lotAcres: { type: "number" },
+          style: { type: "string" }, url: { type: "string" },
         },
         required: ["address", "price", "url"],
       },
@@ -99,115 +91,208 @@ const SCHEMA = {
   required: ["listings"],
 };
 
+const optionalNumber = (value: unknown) => {
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? number : undefined;
+};
+
 async function scrapeSource(source: Source, url: string, origin: string, apiKey: string): Promise<Listing[]> {
   try {
-    const res = await fetch(`${FIRECRAWL_V2}/scrape`, {
+    const response = await fetch(`${FIRECRAWL_V2}/scrape`, {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        url,
-        onlyMainContent: true,
-        waitFor: 1500,
+        url, onlyMainContent: true, waitFor: 1500,
         formats: [{
           type: "json",
-          prompt: "Extract up to 20 home listings from this real estate search page. For each: address, price (as number, no $ or commas), beds (number), baths (number), sqft (number), style (e.g. Ranch, Colonial, if visible), url (full URL to the listing page).",
-          schema: SCHEMA,
+          prompt: "Extract up to 20 active home listings from this real estate search page. For each: full address, price as a number, beds, baths, sqft, coveredParking (garage plus carport spaces only when explicitly stated), lotAcres, style when visible, and the full listing URL. Leave unavailable numeric fields null; never invent values.",
+          schema: listingSchema,
         }],
       }),
     });
-    const body = await res.json();
-    if (!res.ok) {
-      console.error(`[${source}] Firecrawl error`, res.status, body?.error ?? body);
+    const body = await response.json();
+    if (!response.ok) {
+      console.error(`[${source}] Firecrawl error`, response.status, body?.error ?? body);
       return [];
     }
-    const extracted = body?.data?.json ?? body?.json ?? {};
-    const raw = (extracted?.listings ?? []) as RawListing[];
-    return raw
-      .filter((l) => l && l.price && l.address && l.url)
-      .map((l) => ({
-        address: String(l.address).trim(),
-        price: Number(l.price),
-        beds: Number(l.beds ?? 0),
-        baths: Number(l.baths ?? 0),
-        sqft: Number(l.sqft ?? 0),
-        style: l.style,
-        url: l.url.startsWith("http") ? l.url : `${origin}${l.url}`,
-        source,
-      }));
-  } catch (e) {
-    console.error(`[${source}] scrape failed`, e);
+    const raw = (body?.data?.json?.listings ?? body?.json?.listings ?? []) as RawListing[];
+    return raw.filter((listing) => listing && optionalNumber(listing.price) && listing.address && listing.url).map((listing) => ({
+      address: String(listing.address).trim(), price: Number(listing.price),
+      beds: optionalNumber(listing.beds), baths: optionalNumber(listing.baths), sqft: optionalNumber(listing.sqft),
+      coveredParking: optionalNumber(listing.coveredParking), lotAcres: optionalNumber(listing.lotAcres),
+      style: listing.style ? String(listing.style) : undefined,
+      url: String(listing.url).startsWith("http") ? String(listing.url) : `${origin}${listing.url}`, source,
+    }));
+  } catch (error) {
+    console.error(`[${source}] scrape failed`, error);
     return [];
   }
 }
 
-function normAddress(a: string): string {
-  return a.toLowerCase()
-    .replace(/[.,#]/g, "")
+function normalizeAddress(address: string) {
+  return address.toLowerCase().replace(/[.,#]/g, "")
     .replace(/\b(street|st|road|rd|avenue|ave|drive|dr|lane|ln|boulevard|blvd|court|ct|place|pl|way|terrace|ter)\b/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+    .replace(/\s+/g, " ").trim();
 }
-
-function mergeAndDedupe(all: Listing[]): Listing[] {
+function mergeAndDedupe(all: Listing[]) {
   const byKey = new Map<string, Listing>();
-  for (const l of all) {
-    const key = normAddress(l.address);
+  for (const listing of all) {
+    const key = normalizeAddress(listing.address);
     if (!key) continue;
     const existing = byKey.get(key);
-    if (!existing) {
-      byKey.set(key, { ...l, sources: [l.source] });
-    } else {
-      // Merge: keep the record with the most complete data, track all sources
-      const sources = Array.from(new Set([...(existing.sources ?? [existing.source]), l.source]));
-      const better =
-        (l.sqft && !existing.sqft) || (l.beds && !existing.beds) || (l.baths && !existing.baths)
-          ? { ...existing, ...l }
-          : existing;
+    if (!existing) byKey.set(key, { ...listing, sources: [listing.source] });
+    else {
+      const sources = Array.from(new Set([...(existing.sources ?? [existing.source]), listing.source]));
+      const better = (listing.sqft && !existing.sqft) || (listing.beds && !existing.beds) || (listing.baths && !existing.baths) ? { ...existing, ...listing } : existing;
       byKey.set(key, { ...better, sources });
     }
   }
-  return Array.from(byKey.values()).sort((a, b) => a.price - b.price);
+  return [...byKey.values()].sort((a, b) => a.price - b.price);
+}
+
+async function runWebSearch(filters: Filters, apiKey: string) {
+  const sourceUrls = { redfin: buildRedfinUrl(filters), realtor: buildRealtorUrl(filters), homes: buildHomesUrl(filters) };
+  const [redfin, realtor, homes] = await Promise.all([
+    scrapeSource("redfin", sourceUrls.redfin, "https://www.redfin.com", apiKey),
+    scrapeSource("realtor", sourceUrls.realtor, "https://www.realtor.com", apiKey),
+    scrapeSource("homes", sourceUrls.homes, "https://www.homes.com", apiKey),
+  ]);
+  const listings = mergeAndDedupe([...redfin, ...realtor, ...homes]);
+  return { listings, sourceUrls, counts: { redfin: redfin.length, realtor: realtor.length, homes: homes.length, merged: listings.length } };
+}
+
+const criterionNumber = (criteria: any[], key: string, fallback: number) => {
+  const configured = criteria.find((item) => item.key === key);
+  if (!configured) return fallback;
+  if (!configured.enabled) return 0;
+  const criterion = configured;
+  const value = Number(String(criterion.value ?? "").replace(/[^0-9.]/g, ""));
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+};
+function scheduledFilters(settings: any, criteria: any[]): Filters {
+  return {
+    location: String(settings.location).trim(),
+    maxPrice: criterionNumber(criteria, "maxPrice", 199999),
+    beds: criterionNumber(criteria, "beds", 4), baths: criterionNumber(criteria, "baths", 2),
+    minSqft: criterionNumber(criteria, "minSqft", 1700), needsGarage: criterionNumber(criteria, "parking", 2) > 0,
+  };
+}
+function listingKey(listing: any) {
+  try {
+    const url = new URL(listing.url);
+    [...url.searchParams.keys()].forEach((key) => { if (/^(utm_|fbclid$|gclid$|mc_)/i.test(key)) url.searchParams.delete(key); });
+    url.hash = "";
+    return url.toString().replace(/\/$/, "");
+  } catch { return normalizeAddress(String(listing.address ?? "")); }
+}
+function stableId(value: string) {
+  let hash = 5381;
+  for (let index = 0; index < value.length; index++) hash = ((hash << 5) + hash) ^ value.charCodeAt(index);
+  return `home-${(hash >>> 0).toString(36)}`;
+}
+function candidateAssessment(listing: any, filters: Filters) {
+  let failures = 0;
+  if (listing.price > (filters.maxPrice ?? Infinity)) failures++;
+  if (filters.beds && listing.beds && listing.beds < filters.beds) failures++;
+  if (filters.baths && listing.baths && listing.baths < filters.baths) failures++;
+  if (filters.minSqft && listing.sqft && listing.sqft < filters.minSqft) failures++;
+  if (filters.needsGarage && listing.coveredParking && listing.coveredParking < 2) failures++;
+  return failures === 0;
+}
+
+async function runScheduledScans(service: any, apiKey: string) {
+  const { data: settingsRows, error } = await service.from("hp_worksheets").select("household_id,project_id,data")
+    .eq("worksheet_type", "hpc_alertSettings").is("deleted_at", null);
+  if (error) throw error;
+  const enabled = (settingsRows ?? []).filter((row: any) => row.data?.value?.enabled === true && typeof row.data?.value?.location === "string" && row.data.value.location.trim());
+  const householdIds = enabled.map((row: any) => row.household_id);
+  const summary = { households: enabled.length, listings: 0, candidates: 0, errors: [] as string[] };
+  if (!householdIds.length) return summary;
+
+  const [{ data: criteriaRows, error: criteriaError }, { data: resultRows, error: resultsError }] = await Promise.all([
+    service.from("hp_worksheets").select("household_id,data").in("household_id", householdIds).eq("worksheet_type", "hpc_criteria").is("deleted_at", null),
+    service.from("hp_worksheets").select("id,household_id,data").in("household_id", householdIds).eq("worksheet_type", "hpc_alertResults").is("deleted_at", null),
+  ]);
+  if (criteriaError) throw criteriaError;
+  if (resultsError) throw resultsError;
+
+  // One household at a time bounds provider work and avoids a per-source request storm.
+  for (const settingsRow of enabled.slice(0, 10)) {
+    try {
+      const criteria = criteriaRows?.find((row: any) => row.household_id === settingsRow.household_id)?.data?.value ?? [];
+      const filters = scheduledFilters(settingsRow.data.value, criteria);
+      const search = await runWebSearch(filters, apiKey);
+      const at = new Date().toISOString();
+      const previous = resultRows?.find((row: any) => row.household_id === settingsRow.household_id);
+      const previousValue = previous?.data?.value ?? { listings: [], runs: [] };
+      const emails = (previousValue.listings ?? []).filter((listing: any) => listing.sources?.includes("Realtor email"));
+      const previousByKey = new Map((previousValue.listings ?? []).map((listing: any) => [listingKey(listing), listing]));
+      const web = search.listings.map((listing) => {
+        const key = listingKey(listing); const old: any = previousByKey.get(key);
+        return {
+          id: old?.id ?? stableId(key), address: listing.address, price: listing.price, beds: listing.beds, baths: listing.baths,
+          sqft: listing.sqft, coveredParking: listing.coveredParking, lotAcres: listing.lotAcres,
+          style: listing.style, url: listing.url, sources: Array.from(new Set([...(old?.sources ?? []), "Web scan"])),
+          firstSeen: old?.firstSeen ?? at, lastSeen: at,
+        };
+      });
+      const merged = new Map<string, any>();
+      for (const listing of [...emails, ...web]) {
+        const key = listingKey(listing); const old = merged.get(key);
+        merged.set(key, old ? { ...old, ...listing, sources: Array.from(new Set([...(old.sources ?? []), ...(listing.sources ?? [])])), firstSeen: old.firstSeen ?? listing.firstSeen, lastSeen: at } : listing);
+      }
+      const listings = [...merged.values()].slice(0, 100);
+      const candidates = listings.filter((listing) => candidateAssessment(listing, filters)).length;
+      const value = {
+        listings, lastRunAt: at, sourceUrls: search.sourceUrls,
+        runs: [{ at, source: "daily-web", found: web.length, candidates, message: `${search.counts.merged} unique public listings` }, ...(previousValue.runs ?? [])].slice(0, 12),
+      };
+      if (previous?.id) {
+        const { error: updateError } = await service.from("hp_worksheets").update({ data: { value } }).eq("id", previous.id);
+        if (updateError) throw updateError;
+      } else {
+        const { error: insertError } = await service.from("hp_worksheets").insert({ household_id: settingsRow.household_id, project_id: settingsRow.project_id, worksheet_type: "hpc_alertResults", data: { value } });
+        if (insertError) throw insertError;
+      }
+      summary.listings += web.length; summary.candidates += candidates;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      summary.errors.push(`${settingsRow.household_id}: ${message}`);
+      console.error("Scheduled property scan failed", settingsRow.household_id, error);
+    }
+  }
+  return summary;
 }
 
 serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
-
+  if (req.method === "OPTIONS") return new Response("ok", { headers: responseHeaders });
+  if (req.method !== "POST") return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405, headers: responseHeaders });
   try {
-    const filters: Filters = await req.json();
-    if (!filters?.location) throw new Error("location required");
+    const parsed = requestSchema.safeParse(await req.json());
+    if (!parsed.success) return new Response(JSON.stringify({ error: "Invalid search filters", details: parsed.error.flatten() }), { status: 400, headers: responseHeaders });
+    const apiKey = Deno.env.get("FIRECRAWL_API_KEY");
+    if (!apiKey) return new Response(JSON.stringify({ error: "firecrawl_not_configured" }), { status: 200, headers: responseHeaders });
 
-    const FIRECRAWL_API_KEY = Deno.env.get("FIRECRAWL_API_KEY");
-    if (!FIRECRAWL_API_KEY) {
-      return new Response(JSON.stringify({ error: "firecrawl_not_configured" }), {
-        status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    if ("scheduled" in parsed.data) {
+      const denied = authenticateCronRequest(req);
+      if (denied) return new Response(JSON.stringify({ error: "Unauthorized" }), { status: denied.status, headers: responseHeaders });
+      const service = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+      const summary = await runScheduledScans(service, apiKey);
+      return new Response(JSON.stringify(summary), { headers: responseHeaders });
     }
 
-    const redfinUrl = buildRedfinUrl(filters);
-    const realtorUrl = buildRealtorUrl(filters);
-    const homesUrl = buildHomesUrl(filters);
-    console.log("Scraping in parallel:", { redfinUrl, realtorUrl, homesUrl });
+    const authorization = req.headers.get("Authorization");
+    if (!authorization) return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: responseHeaders });
+    const publishableKey = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
+    if (!publishableKey) return new Response(JSON.stringify({ error: "Authentication configuration unavailable" }), { status: 503, headers: responseHeaders });
+    const userClient = createClient(Deno.env.get("SUPABASE_URL")!, publishableKey, { global: { headers: { Authorization: authorization } } });
+    const { data, error: authError } = await userClient.auth.getUser();
+    if (authError || !data.user) return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: responseHeaders });
 
-    const [redfin, realtor, homes] = await Promise.all([
-      scrapeSource("redfin", redfinUrl, "https://www.redfin.com", FIRECRAWL_API_KEY),
-      scrapeSource("realtor", realtorUrl, "https://www.realtor.com", FIRECRAWL_API_KEY),
-      scrapeSource("homes", homesUrl, "https://www.homes.com", FIRECRAWL_API_KEY),
-    ]);
-
-    const merged = mergeAndDedupe([...redfin, ...realtor, ...homes]);
-
-    return new Response(
-      JSON.stringify({
-        listings: merged,
-        sourceUrls: { redfin: redfinUrl, realtor: realtorUrl, homes: homesUrl },
-        counts: { redfin: redfin.length, realtor: realtor.length, homes: homes.length, merged: merged.length },
-      }),
-      { headers: { ...corsHeaders, "Content-Type": "application/json" } },
-    );
-  } catch (e) {
-    console.error("home-listings-search error", e);
-    return new Response(JSON.stringify({ error: e instanceof Error ? e.message : "Unknown error" }), {
-      status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    const result = await runWebSearch(parsed.data, apiKey);
+    return new Response(JSON.stringify(result), { headers: responseHeaders });
+  } catch (error) {
+    console.error("home-listings-search error", error);
+    return new Response(JSON.stringify({ error: error instanceof Error ? error.message : "Unknown error" }), { status: 500, headers: responseHeaders });
   }
 });

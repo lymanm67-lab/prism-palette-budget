@@ -12,12 +12,14 @@ import { useHpcSheet } from '@/hooks/use-hpc';
 import { DEFAULT_GUARDRAILS, DEFAULT_CRITERIA, DEFAULT_COSTS, PIPELINE, REJECT_REASONS, CLOSING_STEPS, EDUCATION_SESSIONS, type Guardrails, type Criterion } from '@/lib/homePurchase/defaults';
 import { calcMortgage, amortization, maxAffordablePrice, paymentBand, SCORE_CATEGORIES, scoreProperty, interpretScore, evaluateGates, decide, maxOffer, compStats, cashToClose, costAmount, buydownBreakEven, known, type CostItem, type GateStatus } from '@/lib/homePurchase/engine';
 import { RecordTable, FieldInput, newId, type Field, type Row } from '@/components/home-purchase/RecordTable';
+import PropertyAlerts from '@/components/home-purchase/PropertyAlerts';
+import type { AlertListing } from '@/lib/homePurchase/propertyAlerts';
 
 const usd = (n: number | null | undefined, d = 0) => (known(n) ? n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: d, minimumFractionDigits: d }) : 'Unknown');
 const daysUntil = (iso: string) => Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000);
 
 const SECTIONS = [
-  ['command', 'Command Center'], ['guardrails', 'Housing Guardrails'], ['tracker', 'Property Tracker'], ['comparison', 'Property Comparison'],
+  ['command', 'Command Center'], ['guardrails', 'Housing Guardrails'], ['tracker', 'Property Tracker'], ['alerts', 'Property Alerts'], ['comparison', 'Property Comparison'],
   ['scorecard', 'Property Scorecard'], ['mortgage', 'Mortgage Lab'], ['valuation', 'Valuation and Comps'], ['offer', 'Offer Strategy'],
   ['negotiation', 'Negotiation Tracker'], ['inspections', 'Inspections and Repairs'], ['cash', 'Cash-to-Close'], ['lenders', 'Lender Comparison'],
   ['expansion', 'Expansion Planner'], ['education', 'Homebuyer Education'], ['closing', 'Closing Checklist'], ['documents', 'Document Vault'],
@@ -106,6 +108,19 @@ export default function HomePurchase() {
   const analyses = active.map((p) => ({ p, a: analyze(p) }));
   const current = props.value.find((p) => p.id === selected) ?? props.value[0];
   const setProps = props.setValue as (fn: (r: Row[]) => Row[]) => void;
+  const addAlertToTracker = (listing: AlertListing) => {
+    const duplicate = props.value.some((property) =>
+      (listing.url && property.listingUrl === listing.url) ||
+      (listing.address && String(property.address ?? '').toLowerCase() === listing.address.toLowerCase()));
+    if (duplicate) return false;
+    setProps((rows) => [...rows, {
+      id: newId(), nickname: listing.address, address: listing.address, listingUrl: listing.url,
+      status: 'Discovered', askingPrice: listing.price, beds: listing.beds ?? null, baths: listing.baths ?? null,
+      sqft: listing.sqft ?? null, coveredParking: listing.coveredParking ?? null, lotAcres: listing.lotAcres ?? null,
+      style: listing.style ?? null, notes: `Added from ${listing.sources.join(' + ')}. Verify all listing details before making a decision.`,
+    }]);
+    return true;
+  };
   const fm = { downPct: G.downPct, ratePct: G.quotedRate, termYears: G.termYears, upfrontMiPct: G.upfrontMiPct, annualMiPct: G.annualMiPct, monthlyInsurance: G.monthlyInsurance };
   const maxAtCeiling = maxAffordablePrice({ ...fm, taxRatePct: G.taxRatePct }, G.ceilingMortgage);
   const maxAtPreferred = maxAffordablePrice({ ...fm, taxRatePct: G.taxRatePct }, G.preferredMortgage);
@@ -186,6 +201,8 @@ export default function HomePurchase() {
           </Section>
         </div>);
       }
+      case 'alerts':
+        return <PropertyAlerts criteria={crit.value} onAdd={addAlertToTracker} />;
       case 'tracker':
         return (<Section title="Property Tracker & pipeline" intro="Leave anything you don't know blank — it stays Unknown, never zero. Change the pipeline status to move a property along.">
           <div className="flex gap-2 overflow-x-auto pb-3 mb-3">
