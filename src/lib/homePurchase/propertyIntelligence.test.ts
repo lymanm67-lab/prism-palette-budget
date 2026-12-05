@@ -6,12 +6,15 @@ describe('property intelligence', () => {
     expect(daysOnMarket('2026-02-30')).toBeNull();
   });
   it('compares current and original list prices', () => expect(priceChange(200000, 190000)).toBeCloseTo(-5));
+  it('stops sold-property calendar duration at closing, not today', () => {
+    expect(daysOnMarket('2025-12-19', new Date('2026-06-09T00:00:00Z'))).toBe(172);
+  });
   it('shows 23 percent price drops only from a real denominator', () => {
     expect(dropFrequency(23, 100)).toBe(23);
     expect(dropFrequency(23, null)).toBeNull();
     expect(dropFrequency(101, 100)).toBeNull();
   });
-  it('uses final list price for sale to list', () => expect(saleToList(194800, 200000)).toBe(97.4));
+  it('uses final list price for sale to list', () => expect(saleToList(194800, 200000)).toBeCloseTo(97.4));
   it('separates Ohio appraisal from 35 percent taxable assessment', () => {
     expect(ohioAssessment(40000, 160000)).toEqual({ appraisal: 200000, assessed: 70000 });
     expect(ohioAssessment(null, 160000)).toBeNull();

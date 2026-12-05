@@ -1,6 +1,7 @@
 export type Observation = { id: string; [key: string]: string | number | null | undefined };
 export interface PropertyIntelligence {
   listingDate?: string; marketMedianDom?: number | null;
+  listingStatus?: string; closedDate?: string;
   sourceUrl?: string; retrievedAt?: string; provenance?: string;
   priceHistory?: Observation[]; sales?: Observation[]; taxes?: Observation[];
   market?: Observation[]; crime?: Observation[];
