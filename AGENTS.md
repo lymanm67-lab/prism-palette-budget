@@ -1,4 +1,5 @@
 # Project Architecture Rules
+- Property Tracker address entry uses authenticated public-source lookup and the tested propertyAutofill merge; preserve manual edits and pipeline decisions, ignore stale responses, and leave unavailable facts unknown.
 - Home-buying readiness uses the pure tested readiness engine with saved FHA guardrails, applicant gross pay and deduplicated outstanding contractual debts (deferred student loans included); living expenses never enter mortgage DTI and SBA exclusion requires lender confirmation.
 - Estimated fixed-term debt repayment schedules use the shared debt amortization engine with planned prior payments and monthly interest; budgets store the resulting payments, never mark estimated repayments as actual payments.
 - Confirmed future debt overrides live in the tested futureDebtPayments module; use them for the affected months without changing current balances or marking planned payments actual.

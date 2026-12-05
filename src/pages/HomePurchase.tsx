@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -6,7 +6,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
-import { Home, AlertTriangle, CheckCircle2, HelpCircle, XCircle, Printer } from 'lucide-react';
+import { Home, AlertTriangle, CheckCircle2, HelpCircle, XCircle, Printer, Search, Loader2 } from 'lucide-react';
+import { FunctionsHttpError } from '@supabase/supabase-js';
+import { supabase } from '@/integrations/supabase/client';
+import { applyPropertyAutofill } from '@/lib/homePurchase/propertyAutofill';
 import { ResponsiveContainer, ScatterChart, Scatter, XAxis, YAxis, Tooltip, CartesianGrid, LineChart, Line, BarChart, Bar, ReferenceLine } from 'recharts';
 import { useHpcSheet } from '@/hooks/use-hpc';
 import { DEFAULT_GUARDRAILS, DEFAULT_CRITERIA, DEFAULT_COSTS, PIPELINE, REJECT_REASONS, CLOSING_STEPS, EDUCATION_SESSIONS, type Guardrails, type Criterion } from '@/lib/homePurchase/defaults';
@@ -29,7 +32,7 @@ const SECTIONS = [
 ] as const;
 
 const PROPERTY_FIELDS: Field[] = [
-  { key: 'nickname', label: 'Nickname' }, { key: 'address', label: 'Street address' }, { key: 'city', label: 'City, state, ZIP' },
+  { key: 'address', label: 'Street address', hint: 'Include city and state for an exact match' }, { key: 'city', label: 'City, state, ZIP' }, { key: 'nickname', label: 'Nickname' },
   { key: 'county', label: 'County / township' }, { key: 'mls', label: 'MLS number' }, { key: 'listingUrl', label: 'Listing URL' },
   { key: 'status', label: 'Pipeline status', type: 'select', options: PIPELINE }, { key: 'rejectReason', label: 'Rejection reason', type: 'select', options: REJECT_REASONS },
   { key: 'askingPrice', label: 'Current asking price', type: 'number' }, { key: 'originalPrice', label: 'Original asking price', type: 'number' },
@@ -89,6 +92,8 @@ export default function HomePurchase() {
   const docs = useHpcSheet<Row[]>('documents', []);
   const post = useHpcSheet<Row[]>('post', []);
   const [selected, setSelected] = useState<string | null>(null);
+  const [lookups, setLookups] = useState<Record<string, { busy: boolean; message: string }>>({});
+  const lookupRequests = useRef(new Map<string, string>());
 
   const G = g.value;
   const maxPrice = Number(crit.value.find((c) => c.key === 'maxPrice')?.value) || 199999;
@@ -111,6 +116,33 @@ export default function HomePurchase() {
   const analyses = active.map((p) => ({ p, a: analyze(p) }));
   const current = props.value.find((p) => p.id === selected) ?? props.value[0];
   const setProps = props.setValue as (fn: (r: Row[]) => Row[]) => void;
+  const lookupProperty = async (property: Row, retry = false) => {
+    const address = [property.address, property.city].filter(Boolean).join(', ').trim();
+    if (address.length < 5 || !/\d/.test(address)) return;
+    if (lookupRequests.current.get(property.id) === address && !retry) return;
+    if (lookups[property.id]?.busy) return;
+    lookupRequests.current.set(property.id, address);
+    setLookups((old) => ({ ...old, [property.id]: { busy: true, message: 'Finding public property details…' } }));
+    try {
+      const { data, error } = await supabase.functions.invoke('home-property-intelligence', { body: { address } });
+      if (error) {
+        const text = error instanceof FunctionsHttpError ? await error.context.text() : error.message;
+        let message = text;
+        try { message = JSON.parse(text).error || text; } catch { /* plain error */ }
+        throw new Error(message);
+      }
+      if (!data?.intelligence) throw new Error(data?.error || 'No matching public details found.');
+      setProps((rows) => rows.map((row) => {
+        // Ignore late responses if this address changed or the property was removed.
+        if (row.id !== property.id || row.address !== property.address || row.city !== property.city) return row;
+        return { ...row, ...applyPropertyAutofill(row, data.property ?? {}, data.intelligence), id: row.id };
+      }));
+      setLookups((old) => ({ ...old, [property.id]: { busy: false, message: 'Public details filled. Missing facts remain Unknown; review the source before relying on them.' } }));
+    } catch (error) {
+      lookupRequests.current.delete(property.id);
+      setLookups((old) => ({ ...old, [property.id]: { busy: false, message: error instanceof Error ? error.message : 'Property lookup failed. Your entries are unchanged.' } }));
+    }
+  };
   const addAlertToTracker = (listing: AlertListing) => {
     const duplicate = props.value.some((property) =>
       (listing.url && property.listingUrl === listing.url) ||
@@ -219,9 +251,13 @@ export default function HomePurchase() {
             const prev = rs.find((x) => x.id === r.id);
             if (prev && prev.status !== r.status) return { ...r, statusHistory: [...(r.statusHistory ?? []), { status: r.status, at: new Date().toISOString() }] };
             return r.status ? r : { ...r, status: 'Discovered' };
-          }))} fields={PROPERTY_FIELDS} addLabel="Add property" titleKey="nickname" empty="No properties yet."
+          }))} fields={PROPERTY_FIELDS} addLabel="Add property" titleKey="address" empty="No properties yet."
+            onFieldBlur={(row, field) => { if (field === 'address' || field === 'city') void lookupProperty(row); }}
             extra={(r) => { const a = analyze(r); const unverified = !r.verifiedOn; return (<div className="flex flex-wrap items-center gap-2 text-xs">
               <Badge className={verdictClass(a.verdict)}>{a.verdict}</Badge><span>Est. payment {usd(a.m?.housing)}</span>
+              <Button variant="outline" size="sm" disabled={lookups[r.id]?.busy || !r.address} onClick={() => void lookupProperty(r, true)}>{lookups[r.id]?.busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Search className="mr-1 h-4 w-4" />}Refresh property details</Button>
+              {lookups[r.id] && <p role="status" className="w-full text-muted-foreground">{lookups[r.id].message}</p>}
+              {r.intelligence?.sourceUrl && <a className="text-primary underline" href={r.intelligence.sourceUrl} target="_blank" rel="noreferrer">Public source</a>}
               <Link className="text-primary underline" to="/home-purchase/intelligence" onClick={() => setSelected(r.id)}>Market, history & risk details</Link>
               {unverified && <span className="flex items-center gap-1 text-amber-500"><AlertTriangle className="h-3 w-3" />Details not verified</span>}
               {(r.statusHistory ?? []).length > 0 && <span className="text-muted-foreground">History: {(r.statusHistory as any[]).map((h) => `${h.status} (${new Date(h.at).toLocaleDateString()})`).join(' → ')}</span>}

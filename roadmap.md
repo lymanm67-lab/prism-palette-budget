@@ -1,4 +1,5 @@
 # Roadmap
+- [x] Populate tracker property facts automatically after address entry and verify lookup/saving
 - [x] Calibrate FHA readiness down payment and back-end DTI; verify tests and signed-in figures
 - [x] Add property market, sale/tax history, reported-crime comparisons and sourced climate assessment (public lookup plus sourced manual records; no licensed feeds)
 - [x] Verify property intelligence calculations, saving and public-source retrieval
