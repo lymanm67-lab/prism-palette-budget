@@ -1,4 +1,6 @@
 # Roadmap
+- [x] Update and verify the shared Gitmeid fee schedule without changing paid-off creditor debts
+- [x] Show completed credit-report review, negative-item updates, $215,000 pre-approval and September 2026 homebuyer course completion
 - [x] Add daily public property scans and pasted realtor email alerts to Home Purchase
 - [x] Repair the test-runner graphics setup and rerun focused property-alert tests
 - [x] Add confirmed $387 October carryover and automatic affordable monthly bucket balancing

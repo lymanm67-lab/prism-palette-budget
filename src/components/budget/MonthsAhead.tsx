@@ -9,7 +9,7 @@ import { excludesTakeHomeAllocation, excludesBusinessOperatingFunding } from '@/
 import { budgetFunding } from '@/lib/fiveBucket/budgetFunding';
 import { BASELINE, BUCKETS } from '@/lib/fiveBucket/engine';
 import { Badge } from '@/components/ui/badge';
-import { futureDebtPayments } from '@/lib/budgeting/futureDebtPayments';
+import { futureDebtPayments, gitmeidFeePayment } from '@/lib/budgeting/futureDebtPayments';
 
 const MONTHS = 7;
 const HIGHLIGHT = /sister|speaking|vacation loan|five-bucket/i;
@@ -92,8 +92,8 @@ export function MonthsAhead({ householdId, budgetType = 'personal' }: { househol
             <li><b>October–November:</b> $500 sister loan payments (Oct 30, Nov 30) for Mom's home repair.</li>
             <li><b>November–December:</b> Vacation Loan 2306 gets $155.43 + $553 extra on Nov 30 ($708.43), then the estimated final $105.88 on Dec 30 (planned $102.15 extra covers it). Loan 3004 stays at its regular $228.47.</li>
             <li><b>January–March 2027:</b> Loan 3004 gets $228.47 + $878.77 extra each month ($1,107.24), with February at $228.47 + $750 ($978.47). Estimated final payoff of $551.73 in March, including 35.99% APR interest. Confirm the exact payoff with the lender.</li>
-            <li><b>January–April 2027:</b> Vacation Loan 2306 and the $1,000 sister loan are fully repaid. The student loan starts at {formatCurrency(januaryPayments?.student || 0)}/month. BetrLink is $583/month through April ({formatCurrency(januaryPayments?.betrLinkPersonal || 0)} personal + {formatCurrency(januaryPayments?.betrLinkBusiness || 0)} business).</li>
-            <li><b>From April 2027:</b> both vacation loans are expected to be cleared. BetrLink ends after April; student loan payments and other regular minimums continue.</li>
+            <li><b>Remaining Gitmeid / BetrLink fees:</b> {formatCurrency(gitmeidFeePayment('2027-01'))}/month through January, then {formatCurrency(gitmeidFeePayment('2027-02'))}/month February–May 2027; {formatCurrency(gitmeidFeePayment('2027-06'))} afterward. Creditor debts remain paid off.</li>
+            <li><b>From April 2027:</b> both vacation loans are expected to be cleared. Student loan payments and other regular minimums continue.</li>
           </ul>
         </details>
       </div>

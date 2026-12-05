@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { gitmeidFeePayment } from '@/lib/budgeting/futureDebtPayments';
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, ResponsiveContainer, Tooltip, LabelList,
 } from 'recharts';
@@ -53,15 +54,13 @@ const ARCHIVED = [
   { name: 'FEB-RETA / DNF Associates', note: 'Deletion Agreed — Email Confirmation Pending', badge: 'NEW' },
 ];
 
-const CAL_MONTHS = ['JUL 2026', 'AUG 2026', 'SEP 2026', 'OCT 2026', 'NOV 2026', 'DEC 2026', 'JAN 2027', 'FEB 2027', 'MAR 2027', 'APR 2027'];
-const CAL_ROWS: { name: string; color: string; vals: (string)[] }[] = [
-  { name: 'Discover', color: 'hsl(var(--prism-orange))', vals: ['–', '–', '$100', '$108', '–', '–', '–', '–', '–', '–'] },
-  { name: "Kohl's / Capital One", color: 'hsl(var(--prism-amber))', vals: ['$100', '$100', '$100', '$100', '$100', '$79', '–', '–', '–', '–'] },
-  { name: 'Affirm', color: 'hsl(280 60% 50%)', vals: ['–', '$136', '$136', '$136', '$136', '$136', '–', '–', '–', '–'] },
-  { name: 'Upstart / LVNV', color: 'hsl(var(--prism-navy))', vals: ['–', '–', '$372', '$372', '$372', '$372', '–', '–', '–', '–'] },
-  { name: 'GLA Collection*', color: 'hsl(152 60% 38%)', vals: ['$250', '$250', '$250', '$250', '$250', '$250', '–', '–', '–', '–'] },
+const FEE_MONTHS = ['2026-12', '2027-01', '2027-02', '2027-03', '2027-04', '2027-05', '2027-06'];
+const CAL_MONTHS = FEE_MONTHS.map(m => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' }).toUpperCase());
+const CAL_TOTALS = FEE_MONTHS.map(m => money(gitmeidFeePayment(m)));
+const CAL_ROWS = [
+  { name: 'Creditor debts (paid off)', color: 'hsl(var(--prism-teal))', vals: FEE_MONTHS.map(() => money(0)) },
+  { name: 'Gitmeid / BetrLink program fees', color: 'hsl(var(--prism-amber))', vals: CAL_TOTALS },
 ];
-const CAL_TOTALS = ['$350', '$486', '$958', '$966', '$858', '$837', '–', '–', '–', '–'];
 
 
 
@@ -72,19 +71,22 @@ const MILESTONES = [
   { date: 'OCT 30, 2026', title: "Kohl's / Capital One", note: 'Paid in Full', done: true },
   { date: 'OCT 30, 2026', title: 'GLA Collection', note: 'Paid in Full · Deletion from Credit Reports Agreed After Payoff', done: true },
   { date: 'DEC 10, 2026', title: 'Upstart / LVNV Funding', note: 'Paid in Full', done: true },
-  { date: 'JUNE 2027', title: 'Mortgage Pre-Approval', note: '& Home Purchase Goal', home: true },
+  { date: 'SEP 2026', title: 'First-Time Homebuyer Education', note: 'Course completed', done: true },
+  { date: 'CONFIRMED', title: 'Mortgage Pre-Approval', note: '$215,000 · FHA 30-year fixed', done: true },
+  { date: 'JUNE 2027', title: 'Home Purchase Goal', note: 'Pre-approval secured', home: true },
 ];
 
 const CHECKLIST = [
   { label: 'Pay all accounts as agreed', done: true },
   { label: 'GLA payoff & deletion verification (Feb–Mar 2027)', done: true },
   { label: 'Confirm all accounts show $0 balance', done: true },
-  { label: 'Pull all 3 credit reports (May 2027)', done: false },
-  { label: 'Ensure all negative items removed / updated', done: false },
+  { label: 'All 3 credit reports pulled', done: true },
+  { label: 'Negative items removed or updated', done: true },
   { label: 'Maintain low credit utilization', done: true },
   { label: 'Avoid new debt / inquiries', done: true },
   { label: 'Save for down payment & closing costs', done: true },
-  { label: 'Get mortgage pre-approval', done: false },
+  { label: 'Mortgage pre-approved for $215,000', done: true },
+  { label: 'First-time homebuyer course completed September 2026', done: true },
 ];
 
 const NOTES = [
@@ -264,7 +266,7 @@ export default function MortgageCommandCenter() {
 
       {/* 3 — WHAT I PAY EACH MONTH */}
       <div className="grid gap-3 xl:grid-cols-[1.6fr_1fr]">
-        <Panel title="Monthly Payment Calendar">
+        <Panel title="Remaining Program Fee Calendar">
           <div className="overflow-x-auto">
             <table className="w-full text-[10px] border-collapse">
               <thead>
@@ -290,7 +292,7 @@ export default function MortgageCommandCenter() {
                   </tr>
                 ))}
                 <tr className="bg-muted/60 font-extrabold">
-                  <td className="border border-border px-2 py-1.5">Total Paid</td>
+                  <td className="border border-border px-2 py-1.5">Total Scheduled</td>
                   {CAL_TOTALS.map((v, i) => (
                     <td key={i} className="border border-border px-1 py-1.5 text-center tabular-nums">{v}</td>
                   ))}
@@ -299,8 +301,7 @@ export default function MortgageCommandCenter() {
             </table>
           </div>
           <div className="text-[9px] text-muted-foreground mt-2">
-            Snowball order (smallest balance first): 1) Discover · 2) Kohl&apos;s · 3) Affirm · 4) Upstart / LVNV · 5) GLA Collection — each freed payment rolled into the next account.<br />
-            *GLA Collection (INTEG Health System PC · Acct Ref 25028855 · DOS 07/19/23): $250.00/month. All accounts paid in full — no payments scheduled after Dec 2026.
+            Creditor debts remain paid in full at $0. Remaining program fees are {money(gitmeidFeePayment('2027-01'))}/month through January, then {money(gitmeidFeePayment('2027-02'))}/month February–May 2027. No fees from June onward. Scheduled payments are not recorded as actual payments.
           </div>
         </Panel>
 
@@ -364,7 +365,7 @@ export default function MortgageCommandCenter() {
             ))}
           </ul>
           <div className="mt-3 text-[11px] font-extrabold text-emerald-700 dark:text-emerald-400 uppercase">
-            Target: Pre-Approval by June 2027
+            Pre-approved: {money(215000)} · FHA 30-year fixed
           </div>
         </Panel>
 
@@ -375,12 +376,12 @@ export default function MortgageCommandCenter() {
             </span>
             <div>
               <div className="text-[11px] font-extrabold text-violet-700 dark:text-violet-300 uppercase">First Time Homebuyer Education Course</div>
-              <div className="text-[11px] font-bold mt-0.5">Status: <span className="text-prism-orange">In Progress</span></div>
+              <div className="text-[11px] font-bold mt-0.5">Status: <span className="text-prism-teal">Completed</span></div>
               <p className="text-[10px] text-muted-foreground mt-1">
-                Great step! This course will help you build confidence and meet lender requirements.
+                First-time homebuyer education completed in September 2026.
               </p>
               <div className="text-[11px] font-extrabold text-violet-700 dark:text-violet-300 mt-2">
-                Course Completion Goal: May 2027
+                Completed: September 2026
               </div>
             </div>
           </div>

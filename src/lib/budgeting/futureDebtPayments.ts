@@ -1,3 +1,11 @@
+/** Remaining Gitmeid/BetrLink fees only; enrolled creditor debts remain paid off. */
+export function gitmeidFeePayment(month: string): number {
+  const key = month.slice(0, 7);
+  if (key <= '2027-01') return 375;
+  if (key <= '2027-05') return 573;
+  return 0;
+}
+
 /** Confirmed January–April 2027 budget payments; estimates are not actual repayments.
  *  Loan 3004: regular $228.47 + $878.77 extra monthly from Jan 30 (Feb extra $750), est. payoff March. */
 const LOAN_3004: Record<string, number> = {
@@ -9,12 +17,14 @@ const LOAN_3004: Record<string, number> = {
 
 export function futureDebtPayments(month: string) {
   if (month < '2027-01-01' || month > '2027-04-01') return null;
+  const fee = gitmeidFeePayment(month);
+  const personal = Math.round(fee * 100 * 0.63) / 100;
   return {
     vacation2306: 0,
     sister: 0,
     student: 390,
-    betrLinkPersonal: 367.29,
-    betrLinkBusiness: 215.71,
+    betrLinkPersonal: personal,
+    betrLinkBusiness: Math.round((fee - personal) * 100) / 100,
     vacation3004: LOAN_3004[month] ?? 0,
   };
 }

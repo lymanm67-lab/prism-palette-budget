@@ -55,7 +55,7 @@ export default function DebtCashFlowRelease({ month }: Props) {
               Regular payments {c.regularPaymentsComplete ? 'complete' : `end ${monthLabel(plan.regularPaymentsEndMonth)}`}
             </Badge>
             <Badge variant={c.settlementFullyComplete ? 'default' : 'outline'} className="text-[10px]">
-              Settlement {c.settlementFullyComplete ? 'fully complete' : `complete ${new Date(plan.finalFeeDate + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}`}
+              Program fees {c.settlementFullyComplete ? 'fully complete' : 'end May 2027'}
             </Badge>
           </div>
         </div>
@@ -78,7 +78,7 @@ export default function DebtCashFlowRelease({ month }: Props) {
         <div className="rounded-lg border p-3 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-medium flex items-center gap-2">
-              <PiggyBank className="h-4 w-4 text-primary" /> Debt Settlement Fee Reserve
+              <PiggyBank className="h-4 w-4 text-primary" /> Remaining Program Fees
             </p>
             <span className="text-xs text-muted-foreground">
               {money(Math.max(0, c.reserveBalance))} of {money(plan.reserveTarget)}
@@ -86,8 +86,7 @@ export default function DebtCashFlowRelease({ month }: Props) {
           </div>
           <Progress value={reservePct} className="h-2" />
           <p className="text-xs text-muted-foreground">
-            Fund about {money(plan.reserveMonthly)}/month for five months (Sep 2026 – Jan 2027) to prefund all known
-            fees. This reserve belongs to <span className="font-medium">Eliminate Debt</span> — not Live, not Build Wealth.
+            Creditor debts are paid off. Program fees are $375/month through January, $573/month February–May 2027, and $0 afterward. These fees are already included in the monthly payment above; no separate fee reserve is added.
           </p>
           <div className="flex flex-wrap gap-2 pt-1">
             {SETTLEMENT_FEES.map((f) => (
@@ -115,7 +114,7 @@ export default function DebtCashFlowRelease({ month }: Props) {
             <p>New PSLF student loan payment: <span className="text-destructive font-medium">−{money(jan.pslf)}</span></p>
             <p className="font-semibold">Net incremental improvement: {money(jan.net)}/month</p>
             <p className="text-muted-foreground">
-              The {money(jan.alreadyReleased)}/month released in Sep–Oct 2026 stays tracked separately under its
+              The {money(jan.alreadyReleased)}/month already released through December 2026 stays tracked separately under its
               assigned purpose.
             </p>
           </div>
@@ -151,8 +150,8 @@ export default function DebtCashFlowRelease({ month }: Props) {
 
         {/* After completion */}
         <div className="rounded-lg border bg-muted/30 p-3 text-xs space-y-1">
-          <p className="font-medium text-sm">After April 2027</p>
-          <p>Close the fee reserve, redirect any unused balance ({money(plan.leftoverReserve)}) to the highest-priority debt or Build Wealth, and drop settlement fees from forecasts.</p>
+          <p className="font-medium text-sm">After May 2027</p>
+          <p>Program fees end after May. From June, redirect the freed payment to the highest-priority debt or Build Wealth.</p>
           <p className="font-semibold text-emerald-500">
             Permanent monthly cash-flow improvement: {money(plan.permanentImprovement)}
             <span className="font-normal text-muted-foreground"> (after the {money(jan.pslf)} PSLF payment)</span>

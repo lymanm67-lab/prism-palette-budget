@@ -3,6 +3,7 @@
 // Core rule: temporarily freed debt cash flow is NOT permanently available
 // until every known future obligation (settlement fees, new debt payments)
 // has been accounted for.
+import { gitmeidFeePayment } from './futureDebtPayments';
 
 export interface StepDown {
   /** YYYY-MM the reduction takes effect */
@@ -29,15 +30,13 @@ export const SETTLEMENT_BASELINE = 888;
 export const SETTLEMENT_STEP_DOWNS: StepDown[] = [
   { month: '2026-09', reduction: 256, note: 'First scheduled reduction' },
   { month: '2026-10', reduction: 49, note: 'Second scheduled reduction' },
-  { month: '2027-01', reduction: 583, note: 'Final BetrLink payment Dec 10, 2026 — regular payments reach $0' },
+  { month: '2026-12', reduction: 208, note: 'Creditor debts paid off; remaining program fees $375/month' },
+  { month: '2027-02', reduction: -198, note: 'Program fees increase to $573/month through May' },
+  { month: '2027-06', reduction: 573, note: 'All program fees paid in full after May' },
 ];
 
-/** Upstart / LVNFund settlement fees. */
-export const SETTLEMENT_FEES: SettlementFee[] = [
-  { date: '2027-02-04', amount: 371.48 },
-  { date: '2027-03-04', amount: 555.15 },
-  { date: '2027-04-06', amount: 355.28 },
-];
+/** No extra lump-sum fees: the confirmed monthly payment already includes fees. */
+export const SETTLEMENT_FEES: SettlementFee[] = [];
 
 /** New debt obligations that consume freed cash flow. */
 export const NEW_OBLIGATIONS: NewObligation[] = [
@@ -107,7 +106,7 @@ export interface SettlementPlan {
  */
 export function buildSettlementPlan(currentMonth: string): SettlementPlan {
   const start = '2026-08';
-  const end = '2027-05';
+  const end = '2027-06';
   const months: SettlementMonthState[] = [];
 
   let regular = SETTLEMENT_BASELINE;
@@ -115,14 +114,16 @@ export function buildSettlementPlan(currentMonth: string): SettlementPlan {
   let reserveFunded = 0;
   const reserveTarget = totalSettlementFees();
   const reserveMonthly = reserveMonthlyTarget();
-  const regularPaymentsEndMonth = '2027-01';
-  const finalFeeDate = SETTLEMENT_FEES[SETTLEMENT_FEES.length - 1].date;
+  const regularPaymentsEndMonth = '2027-06';
+  // Month-end boundary, not a lender-confirmed due date.
+  const finalFeeDate = '2027-05-31';
   const finalFeeMonth = monthKey(finalFeeDate);
 
   let cursor = start;
   while (cmp(cursor, end) <= 0) {
     const step = SETTLEMENT_STEP_DOWNS.find((s) => s.month === cursor);
     if (step) regular = round2(Math.max(0, regular - step.reduction));
+    if (cursor >= '2026-12') regular = gitmeidFeePayment(cursor);
 
     const released = round2(SETTLEMENT_BASELINE - regular);
 
@@ -188,24 +189,24 @@ export function buildSettlementPlan(currentMonth: string): SettlementPlan {
       { month: '2026-08', label: 'Baseline', detail: '$888.00 monthly settlement payment', kind: 'baseline' },
       { month: '2026-09', label: '−$256.00', detail: 'Regular payment → $632.00', kind: 'reduction' },
       { month: '2026-10', label: '−$49.00', detail: 'Regular payment → $583.00', kind: 'reduction' },
-      { month: '2026-11', label: 'Hold', detail: 'Regular payment stays $583.00', kind: 'baseline' },
-      { month: '2026-12', label: 'Final payment', detail: 'Last BetrLink payment Dec 10, 2026 — $583.00/month frees up in January', kind: 'reduction' },
-      { month: '2027-01', label: '−$583.00', detail: 'Regular payments reach $0 · +$390.00 PSLF begins', kind: 'obligation' },
-      { month: '2027-02', label: 'Fee $371.48', detail: 'Upstart / LVNFund fee due Feb 4, 2027', kind: 'fee' },
-      { month: '2027-03', label: 'Fee $555.15', detail: 'Upstart / LVNFund fee due Mar 4, 2027', kind: 'fee' },
-      { month: '2027-04', label: 'Fee $355.28', detail: 'Final Upstart / LVNFund fee, due Apr 6, 2027 → Settlement complete', kind: 'complete' },
+      { month: '2026-11', label: 'Hold', detail: 'Historical regular payment $583.00', kind: 'baseline' },
+      { month: '2026-12', label: 'Fees only', detail: 'Creditor debts paid in full; program fees $375/month through January', kind: 'reduction' },
+      { month: '2027-01', label: '$375 fees', detail: 'Program fees continue · $390.00 student loan payment begins', kind: 'obligation' },
+      { month: '2027-02', label: '$573 fees', detail: 'Monthly program fees $573 February through May', kind: 'fee' },
+      { month: '2027-05', label: 'Final fee month', detail: 'Final $573 monthly fee payment; all fees paid in full after May', kind: 'fee' },
+      { month: '2027-06', label: '$0 fees', detail: 'No further program fees; creditor debts remain paid off', kind: 'complete' },
     ],
   };
 }
 
 /** January 2027 transition math shown explicitly to the user. */
 export function januaryTransition() {
-  const reduction = 583;
+  const reduction = gitmeidFeePayment('2026-12') - gitmeidFeePayment('2027-01');
   const pslf = 390;
   return {
     reduction,
     pslf,
     net: round2(reduction - pslf),
-    alreadyReleased: 305, // Sep ($256) + Oct ($49), tracked separately
+    alreadyReleased: SETTLEMENT_BASELINE - gitmeidFeePayment('2026-12'),
   };
 }
