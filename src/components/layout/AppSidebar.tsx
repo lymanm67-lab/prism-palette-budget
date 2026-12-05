@@ -103,6 +103,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/net-worth', icon: Scale, label: 'Net Worth', color: 'text-prism-teal' },
       { to: '/goals', icon: Target, label: 'Goals', color: 'text-prism-lime', essential: true },
       { to: '/home-buying', icon: Home, label: 'Home Buying', color: 'text-prism-amber' },
+      { to: '/home-purchase', icon: Home, label: 'Home Purchase', color: 'text-prism-amber' },
     ],
     subGroups: [
       { subLabel: 'Investments', items: [

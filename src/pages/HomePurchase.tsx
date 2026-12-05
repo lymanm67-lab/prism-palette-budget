@@ -1,0 +1,418 @@
+import { useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Progress } from '@/components/ui/progress';
+import { Home, AlertTriangle, CheckCircle2, HelpCircle, XCircle, Printer } from 'lucide-react';
+import { ResponsiveContainer, ScatterChart, Scatter, XAxis, YAxis, Tooltip, CartesianGrid, LineChart, Line, BarChart, Bar, ReferenceLine } from 'recharts';
+import { useHpcSheet } from '@/hooks/use-hpc';
+import { DEFAULT_GUARDRAILS, DEFAULT_CRITERIA, DEFAULT_COSTS, PIPELINE, REJECT_REASONS, CLOSING_STEPS, EDUCATION_SESSIONS, type Guardrails, type Criterion } from '@/lib/homePurchase/defaults';
+import { calcMortgage, amortization, maxAffordablePrice, paymentBand, SCORE_CATEGORIES, scoreProperty, interpretScore, evaluateGates, decide, maxOffer, compStats, cashToClose, costAmount, buydownBreakEven, known, type CostItem, type GateStatus } from '@/lib/homePurchase/engine';
+import { RecordTable, FieldInput, newId, type Field, type Row } from '@/components/home-purchase/RecordTable';
+
+const usd = (n: number | null | undefined, d = 0) => (known(n) ? n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: d, minimumFractionDigits: d }) : 'Unknown');
+const daysUntil = (iso: string) => Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000);
+
+const SECTIONS = [
+  ['command', 'Command Center'], ['guardrails', 'Housing Guardrails'], ['tracker', 'Property Tracker'], ['comparison', 'Property Comparison'],
+  ['scorecard', 'Property Scorecard'], ['mortgage', 'Mortgage Lab'], ['valuation', 'Valuation and Comps'], ['offer', 'Offer Strategy'],
+  ['negotiation', 'Negotiation Tracker'], ['inspections', 'Inspections and Repairs'], ['cash', 'Cash-to-Close'], ['lenders', 'Lender Comparison'],
+  ['expansion', 'Expansion Planner'], ['education', 'Homebuyer Education'], ['closing', 'Closing Checklist'], ['documents', 'Document Vault'],
+  ['readiness', 'Homeownership Readiness'], ['reports', 'Reports and Analytics'], ['post', 'Post-Purchase Management'],
+] as const;
+
+const PROPERTY_FIELDS: Field[] = [
+  { key: 'nickname', label: 'Nickname' }, { key: 'address', label: 'Street address' }, { key: 'city', label: 'City, state, ZIP' },
+  { key: 'county', label: 'County / township' }, { key: 'mls', label: 'MLS number' }, { key: 'listingUrl', label: 'Listing URL' },
+  { key: 'status', label: 'Pipeline status', type: 'select', options: PIPELINE }, { key: 'rejectReason', label: 'Rejection reason', type: 'select', options: REJECT_REASONS },
+  { key: 'askingPrice', label: 'Current asking price', type: 'number' }, { key: 'originalPrice', label: 'Original asking price', type: 'number' },
+  { key: 'offerPrice', label: 'Planned / negotiated price', type: 'number' }, { key: 'sellerPurchasePrice', label: 'Reported seller purchase price', type: 'number' },
+  { key: 'daysOnMarket', label: 'Days on market', type: 'number' }, { key: 'yearBuilt', label: 'Year built', type: 'number' },
+  { key: 'style', label: 'Style', type: 'select', options: ['Ranch', 'Split-level', 'Bi-level', 'Two-story', 'Cape Cod', 'Other'] },
+  { key: 'beds', label: 'Bedrooms', type: 'number' }, { key: 'baths', label: 'Full baths', type: 'number' }, { key: 'halfBaths', label: 'Half baths', type: 'number' },
+  { key: 'sqft', label: 'Total living area (sq ft)', type: 'number' }, { key: 'basementSqft', label: 'Finished basement (sq ft)', type: 'number' },
+  { key: 'lotAcres', label: 'Lot (acres)', type: 'number' }, { key: 'coveredParking', label: 'Covered parking (garage + carport)', type: 'number' },
+  { key: 'basement', label: 'Basement type', type: 'select', options: ['Full', 'Partial', 'Crawl', 'Slab', 'Walk-out'] },
+  { key: 'roofAge', label: 'Roof age (yrs)', type: 'number' }, { key: 'hvacAge', label: 'HVAC age (yrs)', type: 'number' },
+  { key: 'annualTax', label: 'Annual property taxes', type: 'number' }, { key: 'hoa', label: 'HOA $/mo', type: 'number' },
+  { key: 'insuranceMonthly', label: 'Insurance $/mo (quote)', type: 'number' }, { key: 'floodZone', label: 'Flood zone' },
+  { key: 'sewer', label: 'Sewer / septic', type: 'select', options: ['Public sewer', 'Septic'] }, { key: 'zoning', label: 'Zoning' },
+  { key: 'yardUsable', label: 'Substantial usable yard?', type: 'bool' }, { key: 'conditionOk', label: 'Structure & mechanicals acceptable?', type: 'bool', hint: 'Answer after inspection' },
+  { key: 'titleOk', label: 'Title & insurance acceptable?', type: 'bool' }, { key: 'expansionOk', label: 'Expansion feasible?', type: 'bool' },
+  { key: 'estValue', label: 'Estimated market value', type: 'number', hint: 'From Valuation and Comps' },
+  { key: 'officePotential', label: 'Office / studio potential', type: 'bool' }, { key: 'verifiedOn', label: 'Last verified', type: 'date' },
+  { key: 'notes', label: 'Personal notes', type: 'textarea' },
+];
+
+function GateIcon({ s }: { s: GateStatus }) {
+  if (s === 'PASS') return <CheckCircle2 className="h-4 w-4 text-emerald-500" />;
+  if (s === 'FAIL') return <XCircle className="h-4 w-4 text-red-500" />;
+  return <HelpCircle className="h-4 w-4 text-amber-500" />;
+}
+const verdictClass = (v: string) => (v === 'GO' ? 'bg-emerald-600' : v === 'HOLD' ? 'bg-amber-500' : 'bg-red-600');
+
+function Section({ title, intro, children }: { title: string; intro?: string; children: React.ReactNode }) {
+  return (
+    <Card className="border-border/50 bg-card/70 backdrop-blur">
+      <CardHeader className="pb-2"><CardTitle className="text-lg">{title}</CardTitle>{intro && <p className="text-sm text-muted-foreground">{intro}</p>}</CardHeader>
+      <CardContent>{children}</CardContent>
+    </Card>
+  );
+}
+function Kpi({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return <div className="rounded-lg border border-border/50 bg-card/50 p-3"><p className="text-[11px] uppercase tracking-wide text-muted-foreground">{label}</p><p className="text-lg font-bold">{value}</p>{sub && <p className="text-[11px] text-muted-foreground">{sub}</p>}</div>;
+}
+
+export default function HomePurchase() {
+  const { section = 'command' } = useParams();
+  const g = useHpcSheet<Guardrails>('guardrails', DEFAULT_GUARDRAILS);
+  const crit = useHpcSheet<Criterion[]>('criteria', DEFAULT_CRITERIA);
+  const weights = useHpcSheet<Record<string, number>>('weights', Object.fromEntries(SCORE_CATEGORIES.map((c) => [c.key, c.weight])));
+  const props = useHpcSheet<Row[]>('properties', []);
+  const comps = useHpcSheet<Row[]>('comps', []);
+  const offers = useHpcSheet<Row>('offer', { id: 'offer' });
+  const ladder = useHpcSheet<Row[]>('negotiation', []);
+  const inspections = useHpcSheet<Row[]>('inspections', []);
+  const costs = useHpcSheet<Row[]>('costs', DEFAULT_COSTS.map((c) => ({ id: newId(), ...c })));
+  const lenders = useHpcSheet<Row[]>('lenders', [{ id: newId(), name: 'Neighbors Bank', program: 'FHA 30-yr fixed', rate: 7, notes: 'Preapproval $215,000 (12/4/2026). Not final approval; rate not locked.' }]);
+  const expansion = useHpcSheet<Row[]>('expansion', []);
+  const education = useHpcSheet<Record<string, { done: boolean; notes: string }>>('education', {});
+  const closing = useHpcSheet<Row[]>('closing', CLOSING_STEPS.map((name) => ({ id: newId(), name, due: '', done: false })));
+  const docs = useHpcSheet<Row[]>('documents', []);
+  const post = useHpcSheet<Row[]>('post', []);
+  const [selected, setSelected] = useState<string | null>(null);
+
+  const G = g.value;
+  const maxPrice = Number(crit.value.find((c) => c.key === 'maxPrice')?.value) || 199999;
+  const expansionRequired = !!crit.value.find((c) => c.key === 'expansion' && c.enabled);
+  const costSummary = useMemo(() => cashToClose(costs.value.map((c) => c as unknown as CostItem), G.fundCurrent ?? 0), [costs.value, G.fundCurrent]);
+
+  const analyze = (p: Row) => {
+    const price = known(p.offerPrice) ? p.offerPrice : known(p.askingPrice) ? p.askingPrice : null;
+    const m = known(price) ? calcMortgage({ price, downPct: G.downPct, ratePct: G.quotedRate, termYears: G.termYears, upfrontMiPct: G.upfrontMiPct, annualMiPct: G.annualMiPct,
+      annualTax: known(p.annualTax) ? p.annualTax : price * G.taxRatePct / 100, monthlyInsurance: known(p.insuranceMonthly) ? p.insuranceMonthly : G.monthlyInsurance,
+      monthlyHoa: p.hoa ?? 0, grossMonthlyIncome: G.grossMonthly, otherMonthlyDebt: G.otherMonthlyDebt, ceiling: G.ceilingMortgage }) : null;
+    const estCash = m ? m.down + (known(price) ? price * 0.03 : 0) : null; // planning estimate: down + ~3% closing costs
+    const gates = evaluateGates({ price, maxPrice, payment: m?.housing, ceiling: G.ceilingMortgage, coveredParking: p.coveredParking, yardUsable: p.yardUsable ?? null,
+      conditionOk: p.conditionOk ?? null, estimatedValue: p.estValue, cashToClose: estCash, availableCash: G.fundCurrent, emergencyTarget: G.emergencyTarget,
+      titleInsuranceOk: p.titleOk ?? null, expansionRequired, expansionOk: p.expansionOk ?? null });
+    const sc = scoreProperty(p.scores ?? {}, weights.value);
+    return { price, m, gates, sc, estCash, verdict: decide(gates, sc.score, G.scoreThreshold) };
+  };
+  const active = props.value.filter((p) => !['Rejected', 'Archived'].includes(p.status));
+  const analyses = active.map((p) => ({ p, a: analyze(p) }));
+  const current = props.value.find((p) => p.id === selected) ?? props.value[0];
+  const setProps = props.setValue as (fn: (r: Row[]) => Row[]) => void;
+  const fm = { downPct: G.downPct, ratePct: G.quotedRate, termYears: G.termYears, upfrontMiPct: G.upfrontMiPct, annualMiPct: G.annualMiPct, monthlyInsurance: G.monthlyInsurance };
+  const maxAtCeiling = maxAffordablePrice({ ...fm, taxRatePct: G.taxRatePct }, G.ceilingMortgage);
+  const maxAtPreferred = maxAffordablePrice({ ...fm, taxRatePct: G.taxRatePct }, G.preferredMortgage);
+  const fundPct = known(G.fundCurrent) ? Math.min(100, (G.fundCurrent / G.fundPreferred) * 100) : 0;
+
+  const PropertyPicker = () => props.value.length === 0 ? <p className="text-sm text-muted-foreground">Add a property in the <Link className="underline" to="/home-purchase/tracker">Property Tracker</Link> first.</p> : (
+    <div className="flex flex-wrap items-center gap-2 mb-3"><Label className="text-xs">Property</Label>
+      <select className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={current?.id} onChange={(e) => setSelected(e.target.value)}>
+        {props.value.map((p) => <option key={p.id} value={p.id}>{p.nickname || p.address || 'Unnamed property'}</option>)}
+      </select></div>
+  );
+
+  const body = (() => {
+    switch (section) {
+      case 'command': {
+        const scored = analyses.map((x) => x.a.sc.score ?? x.a.sc.preliminary).filter(known);
+        const qualifying = analyses.filter((x) => x.a.verdict !== 'WALK AWAY');
+        const narrative = [
+          `You pay ${usd(G.rent)} rent today. Your preferred mortgage is ${usd(G.preferredMortgage)} and your hard ceiling is ${usd(G.ceilingMortgage)} a month.`,
+          `At a ${G.quotedRate}% quoted rate (estimate — not locked) with ${G.downPct}% down, that ceiling supports a price of about ${usd(maxAtCeiling)}; your preferred payment supports about ${usd(maxAtPreferred)}.`,
+          known(G.fundCurrent) ? `Your purchasing fund is ${usd(G.fundCurrent)}, ${fundPct.toFixed(0)}% of the ${usd(G.fundPreferred)} goal.` : `Your current purchasing fund balance hasn't been entered yet, so cash-to-close checks show Unknown.`,
+          `Preapproval (${usd(G.preapproval)}, ${G.lender}) expires in ${daysUntil(G.preapprovalExpires)} days; target closing is in ${daysUntil(G.targetClosing)} days. Preapproval is not final approval.`,
+          props.value.length ? `${qualifying.length} of ${active.length} active properties have no failed must-have gate.` : 'No properties tracked yet — add your first one in the Property Tracker.',
+          G.qualifyingScore < G.targetScore ? `Your qualifying mortgage score is ${G.qualifyingScore}; reaching ${G.targetScore} would improve pricing.` : 'Your qualifying score meets your target.',
+        ];
+        const rateLine = [4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9].map((r) => ({ rate: r, price: maxAffordablePrice({ ...fm, ratePct: r, taxRatePct: G.taxRatePct }, G.ceilingMortgage) }));
+        return (<div className="space-y-4">
+          <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
+            <Kpi label="Current rent" value={usd(G.rent)} /><Kpi label="Preferred cap" value={usd(G.preferredMortgage)} /><Kpi label="Absolute cap" value={usd(G.ceilingMortgage)} />
+            <Kpi label="Preapproval" value={usd(G.preapproval)} sub={`${G.lender} · ${daysUntil(G.preapprovalExpires)} days left`} />
+            <Kpi label="Quoted rate" value={`${G.quotedRate}%`} sub="Estimate, not locked" /><Kpi label="Qualifying score" value={String(G.qualifyingScore)} sub={`Equifax ${G.lenderEquifax} · target ${G.targetScore}`} />
+            <Kpi label="Purchasing fund" value={usd(G.fundCurrent)} sub={`Goal ${usd(G.fundPreferred)}`} /><Kpi label="Still needed" value={known(G.fundCurrent) ? usd(Math.max(0, G.fundPreferred - G.fundCurrent)) : 'Unknown'} />
+            <Kpi label="Days to target closing" value={String(daysUntil(G.targetClosing))} /><Kpi label="Tracked properties" value={String(props.value.length)} />
+            <Kpi label="Without failed gates" value={String(qualifying.length)} /><Kpi label="Best score" value={scored.length ? Math.max(...scored).toFixed(1) : '—'} sub={scored.length ? `Average ${(scored.reduce((a, b) => a + b, 0) / scored.length).toFixed(1)}` : undefined} />
+            <Kpi label="Max price at ceiling" value={usd(maxAtCeiling)} /><Kpi label="Max price at preferred" value={usd(maxAtPreferred)} />
+            <Kpi label="Lowest est. mortgage" value={analyses.length ? usd(Math.min(...analyses.map((x) => x.a.m?.housing ?? Infinity))) : '—'} />
+            <Kpi label="Largest lot" value={analyses.some((x) => known(x.p.lotAcres)) ? `${Math.max(...analyses.map((x) => x.p.lotAcres ?? 0))} ac` : '—'} />
+          </div>
+          <Section title="Where you stand"><div className="space-y-1.5 text-sm">{narrative.map((t, i) => <p key={i}>{t}</p>)}</div><p className="text-[11px] text-muted-foreground mt-2">Figures marked estimate come from planning assumptions; verify with your lender.</p></Section>
+          <div className="grid gap-4 md:grid-cols-2">
+            <Section title="Home savings progress"><Progress value={fundPct} /><p className="text-xs text-muted-foreground mt-2">{usd(G.fundCurrent)} of {usd(G.fundPreferred)} (minimum {usd(G.fundMinimum)})</p></Section>
+            <Section title="Rent vs projected ownership">
+              <ResponsiveContainer width="100%" height={160}><BarChart data={[{ n: 'Rent', v: G.rent }, { n: 'Preferred', v: G.preferredMortgage }, { n: 'Ceiling', v: G.ceilingMortgage }]}><XAxis dataKey="n" /><YAxis /><Tooltip formatter={(v: number) => usd(v)} /><Bar dataKey="v" fill="hsl(var(--primary))" /></BarChart></ResponsiveContainer>
+            </Section>
+            <Section title="Mortgage rate vs purchasing power" intro="Highest price at your ceiling payment">
+              <ResponsiveContainer width="100%" height={180}><LineChart data={rateLine}><CartesianGrid strokeOpacity={0.15} /><XAxis dataKey="rate" unit="%" /><YAxis tickFormatter={(v) => `$${Math.round(v / 1000)}k`} /><Tooltip formatter={(v: number) => usd(v)} /><Line dataKey="price" stroke="#f97316" strokeWidth={2} /></LineChart></ResponsiveContainer>
+            </Section>
+            <Section title="Price vs living space">
+              {analyses.length ? <ResponsiveContainer width="100%" height={180}><ScatterChart><CartesianGrid strokeOpacity={0.15} /><XAxis dataKey="sqft" name="Sq ft" /><YAxis dataKey="price" name="Price" tickFormatter={(v) => `$${Math.round(v / 1000)}k`} /><Tooltip /><Scatter data={analyses.map((x) => ({ sqft: x.p.sqft, price: x.a.price }))} fill="#14b8a6" /></ScatterChart></ResponsiveContainer> : <p className="text-sm text-muted-foreground">Add properties to see this chart.</p>}
+            </Section>
+          </div>
+        </div>);
+      }
+      case 'guardrails': {
+        const set = (k: keyof Guardrails, v: any) => g.setValue((p) => ({ ...p, [k]: v }));
+        const fields: [keyof Guardrails, string, string?][] = [
+          ['grossMonthly', 'Monthly gross income'], ['netMonthly', 'Monthly net income'], ['rent', 'Current rent'], ['preferredMortgage', 'Preferred monthly mortgage'], ['ceilingMortgage', 'Absolute mortgage ceiling'],
+          ['preapproval', 'Preapproval amount'], ['lender', 'Preapproval lender', 'text'], ['preapprovalDate', 'Preapproval date', 'date'], ['preapprovalExpires', 'Preapproval expires', 'date'],
+          ['quotedRate', 'Quoted rate %'], ['consumerScores', 'Consumer credit scores', 'text'], ['lenderEquifax', 'Lender Equifax score'], ['qualifyingScore', 'Qualifying mortgage score'], ['targetScore', 'Target score'],
+          ['otherMonthlyDebt', 'Other monthly debt (incl. student loan $390)'], ['raisePct', 'Annual raise %'], ['fundCurrent', 'Purchasing fund balance today'], ['fundPreferred', 'Preferred purchasing fund'], ['fundMinimum', 'Minimum purchasing fund'],
+          ['emergencyTarget', 'Emergency reserve target'], ['repairReserve', 'Immediate repair reserve'], ['targetClosing', 'Target closing', 'date'],
+          ['downPct', 'Down payment %'], ['upfrontMiPct', 'Upfront mortgage insurance %'], ['annualMiPct', 'Annual mortgage insurance %'], ['monthlyInsurance', 'Homeowners insurance $/mo'], ['taxRatePct', 'Property tax % (when unknown)'], ['scoreThreshold', 'GO score threshold'],
+        ];
+        return (<div className="space-y-4">
+          <Section title="Financial guardrails" intro="Your starting values are filled in. Verify and update anything that changes. Consumer scores differ from the lender's mortgage scores.">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {fields.map(([k, label, t]) => <FieldInput key={k} f={{ key: k, label, type: (t as any) ?? 'number' }} value={G[k]} onChange={(v) => set(k, v)} />)}
+            </div>
+          </Section>
+          <Section title="Property requirements" intro="Must-haves are gates: a high score never overrides a failed must-have.">
+            <div className="space-y-2">{crit.value.map((c, i) => (
+              <div key={c.key} className="grid grid-cols-[auto_1fr_auto_10rem] items-center gap-2 text-sm">
+                <input type="checkbox" aria-label={`Use ${c.label}`} checked={c.enabled} onChange={(e) => crit.setValue((cs) => cs.map((x, j) => (j === i ? { ...x, enabled: e.target.checked } : x)))} />
+                <span>{c.label}</span>
+                <button className={`text-[11px] rounded px-2 py-0.5 ${c.mandatory ? 'bg-red-500/15 text-red-400' : 'bg-muted text-muted-foreground'}`} onClick={() => crit.setValue((cs) => cs.map((x, j) => (j === i ? { ...x, mandatory: !x.mandatory } : x)))}>{c.mandatory ? 'Must-have' : 'Preferred'}</button>
+                <Input aria-label={`${c.label} threshold`} value={c.value} onChange={(e) => crit.setValue((cs) => cs.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))} />
+              </div>))}</div>
+          </Section>
+        </div>);
+      }
+      case 'tracker':
+        return (<Section title="Property Tracker & pipeline" intro="Leave anything you don't know blank — it stays Unknown, never zero. Change the pipeline status to move a property along.">
+          <div className="flex gap-2 overflow-x-auto pb-3 mb-3">
+            {PIPELINE.map((s) => { const n = props.value.filter((p) => (p.status ?? 'Discovered') === s).length; return <div key={s} className={`shrink-0 rounded-md border px-2 py-1 text-[11px] ${n ? 'border-primary/50 bg-primary/10' : 'border-border/40 text-muted-foreground'}`}>{s} · {n}</div>; })}
+          </div>
+          <RecordTable rows={props.value} setRows={(fn) => setProps((rs) => fn(rs).map((r) => {
+            const prev = rs.find((x) => x.id === r.id);
+            if (prev && prev.status !== r.status) return { ...r, statusHistory: [...(r.statusHistory ?? []), { status: r.status, at: new Date().toISOString() }] };
+            return r.status ? r : { ...r, status: 'Discovered' };
+          }))} fields={PROPERTY_FIELDS} addLabel="Add property" titleKey="nickname" empty="No properties yet."
+            extra={(r) => { const a = analyze(r); const unverified = !r.verifiedOn; return (<div className="flex flex-wrap items-center gap-2 text-xs">
+              <Badge className={verdictClass(a.verdict)}>{a.verdict}</Badge><span>Est. payment {usd(a.m?.housing)}</span>
+              {unverified && <span className="flex items-center gap-1 text-amber-500"><AlertTriangle className="h-3 w-3" />Details not verified</span>}
+              {(r.statusHistory ?? []).length > 0 && <span className="text-muted-foreground">History: {(r.statusHistory as any[]).map((h) => `${h.status} (${new Date(h.at).toLocaleDateString()})`).join(' → ')}</span>}
+            </div>); }} />
+        </Section>);
+      case 'comparison':
+        return (<Section title="Property Comparison" intro="Side by side, with must-have gates and the GO / HOLD / WALK AWAY decision.">
+          {analyses.length === 0 ? <p className="text-sm text-muted-foreground">Add properties first.</p> : <div className="overflow-x-auto"><table className="w-full text-sm">
+            <thead><tr className="text-left text-muted-foreground"><th className="p-2">Property</th><th>Price</th><th>Payment</th><th>Sq ft</th><th>Lot</th><th>Parking</th><th>Score</th><th>Gates</th><th>Decision</th></tr></thead>
+            <tbody>{analyses.map(({ p, a }) => (<tr key={p.id} className="border-t border-border/40">
+              <td className="p-2 font-medium">{p.nickname || p.address || 'Unnamed'}</td><td>{usd(a.price)}</td>
+              <td className={a.m ? { green: 'text-emerald-500', amber: 'text-amber-500', red: 'text-red-500' }[paymentBand(a.m.housing, G.preferredMortgage, G.ceilingMortgage)] : ''}>{usd(a.m?.housing)}</td>
+              <td>{p.sqft ?? '?'}</td><td>{p.lotAcres ?? '?'}</td><td>{p.coveredParking ?? '?'}</td>
+              <td>{a.sc.score ?? (a.sc.preliminary !== null ? `${a.sc.preliminary} (prelim)` : '—')}</td>
+              <td><div className="flex gap-0.5">{a.gates.map((gt) => <span key={gt.key} title={`${gt.label}: ${gt.status}`}><GateIcon s={gt.status} /></span>)}</div></td>
+              <td><Badge className={verdictClass(a.verdict)}>{a.verdict}</Badge></td></tr>))}</tbody></table></div>}
+        </Section>);
+      case 'scorecard': {
+        if (!current) return <Section title="Property Scorecard"><PropertyPicker /></Section>;
+        const a = analyze(current);
+        const totalW = Object.values(weights.value).reduce((x, y) => x + y, 0);
+        const setScore = (k: string, v: number | null) => setProps((rs) => rs.map((r) => (r.id === current.id ? { ...r, scores: { ...(r.scores ?? {}), [k]: v } } : r)));
+        return (<div className="space-y-4"><Section title="Weighted 100-point scorecard" intro="Score each area 0–100. Weighted points = score × weight ÷ 100. The final score appears only when every area is scored.">
+          <PropertyPicker />
+          <div className="space-y-2">{SCORE_CATEGORIES.map((c) => (<div key={c.key} className="grid grid-cols-[1fr_6rem_6rem_5rem] gap-2 items-center text-sm">
+            <span>{c.label}</span>
+            <Input aria-label={`${c.label} weight`} type="number" value={weights.value[c.key]} onChange={(e) => weights.setValue((w) => ({ ...w, [c.key]: +e.target.value }))} />
+            <Input aria-label={`${c.label} score`} type="number" min={0} max={100} placeholder="Score" value={current.scores?.[c.key] ?? ''} onChange={(e) => setScore(c.key, e.target.value === '' ? null : Math.max(0, Math.min(100, +e.target.value)))} />
+            <span className="text-right">{known(current.scores?.[c.key]) ? ((current.scores[c.key] * weights.value[c.key]) / 100).toFixed(1) : '—'}</span></div>))}</div>
+          {totalW !== 100 && <p className="text-xs text-red-500 mt-2">Weights add up to {totalW}%; they must total 100%.</p>}
+          <div className="mt-3 text-sm">{a.sc.score !== null ? <p><b>{a.sc.score}</b> — {interpretScore(a.sc.score)}</p> : <p>Preliminary: {a.sc.preliminary ?? '—'} ({a.sc.missing} area(s) not scored yet)</p>}</div>
+        </Section>
+        <Section title="Must-have gates & decision"><div className="space-y-1 text-sm">{a.gates.map((gt) => <div key={gt.key} className="flex items-center gap-2"><GateIcon s={gt.status} />{gt.label}<span className="ml-auto text-xs text-muted-foreground">{gt.status}</span></div>)}</div>
+          <div className="mt-3"><Badge className={`${verdictClass(a.verdict)} text-base`}>{a.verdict}</Badge></div></Section></div>);
+      }
+      case 'mortgage': return <MortgageLab G={G} />;
+      case 'valuation': {
+        const subj = current;
+        const stats = compStats(comps.value.map((c) => ({ price: c.price, sqft: c.sqft, adjustment: c.adjustment })), subj?.sqft);
+        return (<div className="space-y-4"><Section title="Comparable sales" intro="Enter closed sales only — asking prices are not comps. Aim for six.">
+          <RecordTable rows={comps.value} setRows={comps.setValue as any} addLabel="Add comparable" titleKey="address" empty="No comparables yet." fields={[
+            { key: 'address', label: 'Address' }, { key: 'distance', label: 'Distance (mi)', type: 'number' }, { key: 'closedDate', label: 'Closed date', type: 'date' },
+            { key: 'price', label: 'Closed sale price', type: 'number' }, { key: 'sqft', label: 'Living area (sq ft)', type: 'number' }, { key: 'lotAcres', label: 'Lot (acres)', type: 'number' },
+            { key: 'garage', label: 'Garage capacity', type: 'number' }, { key: 'yearBuilt', label: 'Year built', type: 'number' }, { key: 'condition', label: 'Condition', type: 'select', options: ['Poor', 'Fair', 'Average', 'Good', 'Updated'] },
+            { key: 'adjustment', label: 'Valuation adjustment ($)', type: 'number', hint: '+ if comp is worse than subject, − if better' }, { key: 'source', label: 'Data source' }]} />
+        </Section>
+        <Section title="Estimated value"><PropertyPicker />{stats ? (<div className="grid gap-3 grid-cols-2 md:grid-cols-4">
+          <Kpi label="Median sale" value={usd(stats.medianPrice)} /><Kpi label="Average sale" value={usd(stats.avgPrice)} /><Kpi label="Median $/sq ft" value={usd(stats.medianPpsf, 2)} /><Kpi label="Confidence" value={stats.confidence} sub={`${stats.count} comps`} />
+          <Kpi label="Value range" value={`${usd(stats.low)} – ${usd(stats.high)}`} /><Kpi label="Asking vs value" value={subj && known(subj.askingPrice) ? usd(subj.askingPrice - stats.mid) : 'Unknown'} />
+          <Kpi label="Seller's past price" value={usd(subj?.sellerPurchasePrice)} sub="Shown separately — not a value estimate" />
+          {subj && <Button size="sm" variant="outline" onClick={() => setProps((rs) => rs.map((r) => (r.id === subj.id ? { ...r, estValue: stats.mid } : r)))}>Use {usd(stats.mid)} as estimated value</Button>}
+        </div>) : <p className="text-sm text-muted-foreground">Add comps with price and square footage.</p>}</Section></div>);
+      }
+      case 'offer': {
+        const o = offers.value; const set = (k: string, v: any) => offers.setValue((p) => ({ ...p, [k]: v }));
+        const asking = o.asking ?? current?.askingPrice;
+        const mo = maxOffer({ 'Payment-supported price': maxAtCeiling, 'Comparable-sale value': o.compValue ?? current?.estValue, 'Condition-adjusted value': known(o.compValue ?? current?.estValue) && known(o.repairs) ? (o.compValue ?? current?.estValue) - (o.repairsInComps ? 0 : o.repairs) : null,
+          'Cash-supported price': known(G.fundCurrent) ? Math.floor((G.fundCurrent - G.emergencyTarget) / (G.downPct / 100 + 0.03)) : null, 'Your purchase ceiling': maxPrice, 'Lender preapproval': G.preapproval });
+        const pay = (p: number) => calcMortgage({ ...fm, price: p, annualTax: p * G.taxRatePct / 100 }).housing;
+        const offerPay = known(o.opening) ? pay(o.opening) : null; const askPay = known(asking) ? pay(asking) : null;
+        const buydownSave = known(o.target) ? pay(o.target) - calcMortgage({ ...fm, ratePct: G.quotedRate - 1, price: o.target, annualTax: o.target * G.taxRatePct / 100 }).housing : null;
+        return (<div className="space-y-4"><Section title="Strategic Offer Analyzer" intro="Offers are never raised automatically. Your private maximum stays off seller-facing reports.">
+          <PropertyPicker />
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{([['asking', 'Current asking price'], ['compValue', 'Estimated market value'], ['repairs', 'Documented repairs'], ['opening', 'Opening offer'], ['preferred', 'Preferred settlement'], ['target', 'Target purchase price'], ['privateMax', 'Private maximum (confidential)'], ['sellerCredit', 'Seller closing-cost contribution'], ['earnest', 'Earnest money']] as const).map(([k, l]) =>
+            <FieldInput key={k} f={{ key: k, label: l, type: 'number' }} value={o[k] ?? (k === 'asking' ? current?.askingPrice : k === 'compValue' ? current?.estValue : undefined)} onChange={(v) => set(k, v)} />)}
+            <FieldInput f={{ key: 'repairsInComps', label: 'Repairs already reflected in comps?', type: 'bool' }} value={o.repairsInComps} onChange={(v) => set('repairsInComps', v)} />
+          </div>
+          <div className="grid gap-3 grid-cols-2 md:grid-cols-4 mt-4">
+            <Kpi label="Recommended max offer" value={usd(mo.amount)} sub={`${mo.provisional ? 'Provisional — ' : ''}limited by ${mo.limitedBy ?? '—'}`} />
+            <Kpi label="Discount from asking" value={known(asking) && known(o.opening) ? `${usd(asking - o.opening)} (${(((asking - o.opening) / asking) * 100).toFixed(1)}%)` : 'Unknown'} />
+            <Kpi label="Monthly savings vs asking" value={known(offerPay) && known(askPay) ? usd(askPay - offerPay) : 'Unknown'} sub={known(offerPay) && known(askPay) ? `${usd((askPay - offerPay) * 12)}/yr` : undefined} />
+            <Kpi label="Seller proceeds before expenses" value={known(o.opening) ? usd(o.opening - (o.sellerCredit ?? 0)) : 'Unknown'} sub="Seller costs and profit are unknown unless documented" />
+            <Kpi label="1% seller buydown saves" value={known(buydownSave) ? `${usd(buydownSave)}/mo` : 'Unknown'} sub={known(buydownSave) && known(o.target) ? `Break-even ~${buydownBreakEven(o.target * 0.965 * 0.04, buydownSave)} months (est. 4 pts)` : undefined} />
+            <Kpi label="Seller credit limit (FHA 6%)" value={known(o.target) ? usd(o.target * 0.06) : 'Unknown'} sub="Credits must match real closing costs; not cash, not down payment" />
+          </div></Section></div>);
+      }
+      case 'negotiation':
+        return (<Section title="Negotiation ladder" intro="Record each step. Mark a revised offer as submitted only when you have actually sent it.">
+          <RecordTable rows={ladder.value} setRows={ladder.setValue as any} addLabel="Add step" titleKey="stage" empty="No offers recorded yet." fields={[
+            { key: 'stage', label: 'Stage', type: 'select', options: ['Opening offer', 'First counteroffer', 'Second counteroffer', 'Preferred settlement', 'Upper settlement target', 'Private walk-away ceiling'] },
+            { key: 'amount', label: 'Amount', type: 'number' }, { key: 'party', label: 'From', type: 'select', options: ['Buyer', 'Seller'] }, { key: 'date', label: 'Date', type: 'date' },
+            { key: 'submitted', label: 'Actually submitted?', type: 'bool' }, { key: 'terms', label: 'Terms / concessions', type: 'textarea' }]} />
+        </Section>);
+      case 'inspections':
+        return (<Section title="Inspections and repairs" intro="Log every finding with its cost range and who will fix it.">
+          <RecordTable rows={inspections.value} setRows={inspections.setValue as any} addLabel="Add finding" titleKey="item" empty="No inspection findings yet." fields={[
+            { key: 'item', label: 'Finding' }, { key: 'system', label: 'System', type: 'select', options: ['Foundation', 'Roof', 'HVAC', 'Electrical', 'Plumbing', 'Basement moisture', 'Sewer', 'Garage', 'Pool', 'Other'] },
+            { key: 'severity', label: 'Severity', type: 'select', options: ['Safety', 'Major', 'Moderate', 'Minor', 'Monitor'] }, { key: 'costLow', label: 'Cost low', type: 'number' }, { key: 'costHigh', label: 'Cost high', type: 'number' },
+            { key: 'responsible', label: 'Who fixes', type: 'select', options: ['Seller', 'Buyer', 'Credit at closing', 'Negotiating'] }, { key: 'status', label: 'Status', type: 'select', options: ['Open', 'Requested', 'Agreed', 'Completed', 'Verified'] }, { key: 'notes', label: 'Notes', type: 'textarea' }]} />
+          <p className="text-sm mt-3">Total repair range: {usd(inspections.value.reduce((s, r) => s + (r.costLow ?? 0), 0))} – {usd(inspections.value.reduce((s, r) => s + (r.costHigh ?? 0), 0))}</p>
+        </Section>);
+      case 'cash': {
+        const upd = (id: string, k: string, v: any) => costs.setValue((rs) => rs.map((r) => (r.id === id ? { ...r, [k]: v } : r)));
+        const groups: [string, string][] = [['before', 'Paid before closing'], ['closing', 'Due at closing'], ['post', 'Right after closing'], ['reserve', 'Reserves to keep']];
+        return (<div className="space-y-4"><div className="grid gap-3 grid-cols-2 md:grid-cols-4">
+          <Kpi label="Spent before closing" value={usd(costSummary.spentBefore)} /><Kpi label="Remaining due at closing" value={usd(costSummary.dueAtClosing)} sub={`after ${usd(costSummary.credits)} credits`} />
+          <Kpi label="Total acquisition" value={usd(costSummary.acquisition)} /><Kpi label="Total incl. reserves" value={usd(costSummary.totalRequired)} />
+          <Kpi label="Available cash" value={usd(G.fundCurrent)} sub="Purchasing fund (Guardrails)" /><Kpi label={costSummary.surplus >= 0 ? 'Surplus' : 'Shortfall'} value={known(G.fundCurrent) ? usd(costSummary.surplus) : 'Unknown'} />
+        </div>
+        {groups.map(([t, label]) => (<Section key={t} title={label} intro={t === 'before' ? 'Amounts paid here are not counted again at closing.' : undefined}>
+          <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-muted-foreground"><th className="p-1">Item</th><th>Estimated</th><th>Quoted</th><th>Actual</th><th>Paid</th><th>Using</th></tr></thead><tbody>
+            {costs.value.filter((c) => c.timing === t).map((c) => (<tr key={c.id} className="border-t border-border/30"><td className="p-1">{c.name}{c.credit && <Badge variant="outline" className="ml-1 text-[10px]">credit</Badge>}</td>
+              {['estimated', 'quoted', 'actual', 'paid'].map((k) => <td key={k} className="p-1"><Input aria-label={`${c.name} ${k}`} className="h-8 w-24" type="number" value={c[k] ?? ''} onChange={(e) => upd(c.id, k, e.target.value === '' ? null : +e.target.value)} /></td>)}
+              <td className="p-1">{usd(costAmount(c as any))}</td></tr>))}</tbody></table></div></Section>))}</div>);
+      }
+      case 'lenders':
+        return (<Section title="Lender comparison" intro="Get Loan Estimates the same day so they're comparable. Compare APR, points and credits — not just the rate.">
+          <RecordTable rows={lenders.value} setRows={lenders.setValue as any} addLabel="Add lender" titleKey="name" empty="No lenders yet." fields={[
+            { key: 'name', label: 'Lender' }, { key: 'program', label: 'Program' }, { key: 'rate', label: 'Rate %', type: 'number' }, { key: 'apr', label: 'APR %', type: 'number' },
+            { key: 'points', label: 'Points ($)', type: 'number' }, { key: 'originationFees', label: 'Origination & lender fees', type: 'number' }, { key: 'lenderCredit', label: 'Lender credit', type: 'number' },
+            { key: 'lockDays', label: 'Rate lock (days)', type: 'number' }, { key: 'leDate', label: 'Loan Estimate date', type: 'date' }, { key: 'notes', label: 'Notes', type: 'textarea' }]}
+            extra={(r) => known(r.rate) ? <p className="text-xs">Est. P&I on {usd(G.preapproval)}: {usd(calcMortgage({ ...fm, ratePct: r.rate, price: G.preapproval, annualTax: 0, monthlyInsurance: 0, annualMiPct: 0 }).pi)}/mo · Up-front cost {usd((r.points ?? 0) + (r.originationFees ?? 0) - (r.lenderCredit ?? 0))}</p> : null} />
+        </Section>);
+      case 'expansion':
+        return (<Section title="Expansion Planner" intro="Plan additions, garages, studios or ADUs. Check zoning and permits before counting on any of them.">
+          <RecordTable rows={expansion.value} setRows={expansion.setValue as any} addLabel="Add project" titleKey="project" empty="No expansion ideas yet." fields={[
+            { key: 'project', label: 'Project' }, { key: 'type', label: 'Type', type: 'select', options: ['Garage', 'Addition', 'Podcast studio', 'Office', 'Workshop', 'First-floor suite', 'Finished basement', 'ADU', 'Other'] },
+            { key: 'sqft', label: 'Size (sq ft)', type: 'number' }, { key: 'costLow', label: 'Cost low', type: 'number' }, { key: 'costHigh', label: 'Cost high', type: 'number' },
+            { key: 'zoningOk', label: 'Zoning / setbacks verified?', type: 'bool' }, { key: 'year', label: 'Target year', type: 'number' }, { key: 'funding', label: 'Funding source' }, { key: 'notes', label: 'Notes', type: 'textarea' }]} />
+        </Section>);
+      case 'education':
+        return (<div className="grid gap-4 md:grid-cols-2">{EDUCATION_SESSIONS.map((s) => { const st = education.value[s.title] ?? { done: false, notes: '' }; return (
+          <Section key={s.title} title={s.title}><ul className="list-disc pl-5 text-sm space-y-1">{s.points.map((p) => <li key={p}>{p}</li>)}</ul>
+            <label className="flex items-center gap-2 text-sm mt-3"><input type="checkbox" checked={st.done} onChange={(e) => education.setValue((v) => ({ ...v, [s.title]: { ...st, done: e.target.checked } }))} />Session completed</label>
+            <textarea aria-label={`${s.title} notes`} placeholder="Counseling notes, answers and action items" className="w-full mt-2 min-h-[70px] rounded-md border border-input bg-background px-2 py-1 text-sm" value={st.notes} onChange={(e) => education.setValue((v) => ({ ...v, [s.title]: { ...st, notes: e.target.value } }))} />
+            {s.title.startsWith('Session 2') && <Link className="text-xs underline" to="/budgets/actual">Open Budget vs Actual for your real spending</Link>}
+          </Section>); })}</div>);
+      case 'closing': {
+        const upd = (id: string, k: string, v: any) => closing.setValue((rs) => rs.map((r) => (r.id === id ? { ...r, [k]: v } : r)));
+        return (<Section title="Closing checklist & deadlines" intro="Set due dates; overdue and upcoming items are highlighted.">
+          <div className="space-y-1.5">{closing.value.map((c) => { const d = c.due ? daysUntil(c.due) : null; return (
+            <div key={c.id} className="grid grid-cols-[auto_1fr_10rem_6rem] gap-2 items-center text-sm">
+              <input type="checkbox" aria-label={`${c.name} done`} checked={!!c.done} onChange={(e) => upd(c.id, 'done', e.target.checked)} />
+              <span className={c.done ? 'line-through text-muted-foreground' : ''}>{c.name}</span>
+              <Input aria-label={`${c.name} due date`} type="date" className="h-8" value={c.due ?? ''} onChange={(e) => upd(c.id, 'due', e.target.value)} />
+              <span className={`text-xs ${!c.done && d !== null && d < 0 ? 'text-red-500' : !c.done && d !== null && d <= 7 ? 'text-amber-500' : 'text-muted-foreground'}`}>{c.done ? 'Done' : d === null ? '' : d < 0 ? `${-d}d overdue` : `in ${d}d`}</span>
+            </div>); })}</div>
+          <Progress className="mt-3" value={(closing.value.filter((c) => c.done).length / Math.max(1, closing.value.length)) * 100} />
+        </Section>);
+      }
+      case 'documents':
+        return (<Section title="Document Vault" intro="Track every document: preapproval letter, Loan Estimates, inspection reports, appraisal, title, insurance and the Closing Disclosure. Add a link to where each file is stored.">
+          <RecordTable rows={docs.value} setRows={docs.setValue as any} addLabel="Add document" titleKey="name" empty="No documents yet." fields={[
+            { key: 'name', label: 'Document' }, { key: 'category', label: 'Category', type: 'select', options: ['Preapproval', 'Loan Estimate', 'Inspection', 'Appraisal', 'Title', 'Insurance', 'Contract', 'Closing Disclosure', 'Education certificate', 'Other'] },
+            { key: 'date', label: 'Date', type: 'date' }, { key: 'link', label: 'File link', wide: true }, { key: 'notes', label: 'Notes', type: 'textarea' }]} />
+        </Section>);
+      case 'readiness': {
+        const items: [string, boolean | null][] = [
+          ['Preapproval current', daysUntil(G.preapprovalExpires) > 0], ['Qualifying score at target', G.qualifyingScore >= G.targetScore],
+          ['Purchasing fund at minimum', known(G.fundCurrent) ? G.fundCurrent >= G.fundMinimum : null], ['Purchasing fund at preferred goal', known(G.fundCurrent) ? G.fundCurrent >= G.fundPreferred : null],
+          ['Back-end DTI under 43% at ceiling', ((G.ceilingMortgage + G.otherMonthlyDebt) / G.grossMonthly) * 100 <= 43], ['Homebuyer education complete', EDUCATION_SESSIONS.every((s) => education.value[s.title]?.done)],
+          ['At least three lenders compared', lenders.value.length >= 3],
+        ];
+        const pct = (items.filter(([, ok]) => ok === true).length / items.length) * 100;
+        return (<Section title="Homeownership readiness" intro="Each check comes from your saved data. Unknown means it hasn't been entered.">
+          <Progress value={pct} /><p className="text-sm mt-1 mb-3">{pct.toFixed(0)}% ready</p>
+          <div className="space-y-1 text-sm">{items.map(([l, ok]) => <div key={l} className="flex items-center gap-2"><GateIcon s={ok === true ? 'PASS' : ok === false ? 'FAIL' : 'UNKNOWN'} />{l}</div>)}</div>
+        </Section>);
+      }
+      case 'reports':
+        return (<Section title="Reports and analytics" intro="Print a buyer summary. Your private maximum offer is never included.">
+          <Button onClick={() => window.print()}><Printer className="h-4 w-4 mr-1" />Print summary</Button>
+          <div className="mt-4 text-sm space-y-1"><p>Properties tracked: {props.value.length} · Active: {active.length}</p>
+            <p>Decisions: {['GO', 'HOLD', 'WALK AWAY'].map((v) => `${v} ${analyses.filter((x) => x.a.verdict === v).length}`).join(' · ')}</p>
+            <p>Cash required incl. reserves: {usd(costSummary.totalRequired)}</p><p>Max price at ceiling: {usd(maxAtCeiling)}</p></div>
+          {analyses.length > 0 && <ResponsiveContainer width="100%" height={200}><BarChart data={analyses.map((x) => ({ n: x.p.nickname || 'Property', score: x.a.sc.score ?? x.a.sc.preliminary ?? 0 }))}><XAxis dataKey="n" /><YAxis domain={[0, 100]} /><Tooltip /><ReferenceLine y={G.scoreThreshold} stroke="#f97316" strokeDasharray="4 4" /><Bar dataKey="score" fill="#14b8a6" /></BarChart></ResponsiveContainer>}
+        </Section>);
+      case 'post':
+        return (<Section title="Post-purchase management" intro="After closing: maintenance schedule, warranties, tax escrow changes and improvements.">
+          <RecordTable rows={post.value} setRows={post.setValue as any} addLabel="Add item" titleKey="task" empty="Nothing yet — this fills in after you buy." fields={[
+            { key: 'task', label: 'Task / item' }, { key: 'type', label: 'Type', type: 'select', options: ['Maintenance', 'Warranty', 'Improvement', 'Tax / escrow', 'Insurance', 'Utility'] },
+            { key: 'due', label: 'Due', type: 'date' }, { key: 'cost', label: 'Cost', type: 'number' }, { key: 'recurring', label: 'Repeats', type: 'select', options: ['Monthly', 'Quarterly', 'Yearly', 'One-time'] }, { key: 'notes', label: 'Notes', type: 'textarea' }]} />
+        </Section>);
+      default: return <p>Section not found.</p>;
+    }
+  })();
+
+  return (
+    <div className="container mx-auto p-4 space-y-4">
+      <div className="flex items-center gap-3"><Home className="h-7 w-7 text-prism-amber" /><div><h1 className="text-2xl font-bold">Home Purchase</h1><p className="text-sm text-muted-foreground">Research, evaluate, negotiate and buy without breaking your plan.</p></div></div>
+      <nav aria-label="Home Purchase sections" className="flex gap-1.5 overflow-x-auto pb-2">
+        {SECTIONS.map(([k, l], i) => <Link key={k} to={`/home-purchase/${k}`} className={`shrink-0 rounded-full px-3 py-1 text-xs border ${section === k ? 'bg-primary text-primary-foreground border-primary' : 'border-border/50 hover:bg-muted'}`}>{i + 1}. {l}</Link>)}
+      </nav>
+      {g.loading ? <p className="text-sm text-muted-foreground">Loading…</p> : body}
+    </div>
+  );
+}
+
+function MortgageLab({ G }: { G: Guardrails }) {
+  const [s, setS] = useState({ price: G.preapproval, downPct: G.downPct, rate: G.quotedRate, term: G.termYears, ufmip: G.upfrontMiPct, mi: G.annualMiPct, tax: Math.round(G.preapproval * G.taxRatePct / 100), ins: G.monthlyInsurance, flood: 0, hoa: 0, dpa: 0, sellerCredit: 0 });
+  const set = (k: keyof typeof s, v: number) => setS((p) => ({ ...p, [k]: v }));
+  const m = calcMortgage({ price: s.price, downPct: s.downPct, ratePct: s.rate, termYears: s.term, upfrontMiPct: s.ufmip, annualMiPct: s.mi, annualTax: s.tax, monthlyInsurance: s.ins, monthlyFlood: s.flood, monthlyHoa: s.hoa, grossMonthlyIncome: G.grossMonthly, otherMonthlyDebt: G.otherMonthlyDebt, ceiling: G.ceilingMortgage });
+  const cash = Math.max(0, m.down + s.price * 0.03 - s.dpa - s.sellerCredit);
+  const amort = amortization(m.totalLoan, s.rate, s.term);
+  const rates = [4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9];
+  const downs = [3, 3.5, 5, 10, 20];
+  return (<div className="space-y-4">
+    <Section title="Mortgage Affordability Lab" intro="Starts with your FHA planning scenario (30-yr, 3.5% down, 7%, 1.75% upfront and 0.55% yearly mortgage insurance, $125/mo insurance). These are estimates — confirm with your lender.">
+      <div className="grid gap-3 grid-cols-2 md:grid-cols-4">{([['price', 'Purchase price'], ['downPct', 'Down %'], ['rate', 'Rate %'], ['term', 'Term (yrs)'], ['ufmip', 'Upfront MI %'], ['mi', 'Annual MI %'], ['tax', 'Property tax / yr'], ['ins', 'Insurance / mo'], ['flood', 'Flood / mo'], ['hoa', 'HOA / mo'], ['dpa', 'Down payment assistance'], ['sellerCredit', 'Seller-paid costs']] as const).map(([k, l]) =>
+        <div key={k}><Label htmlFor={`ml-${k}`} className="text-xs">{l}</Label><Input id={`ml-${k}`} type="number" value={s[k]} onChange={(e) => set(k, +e.target.value)} /></div>)}</div>
+      <div className="grid gap-3 grid-cols-2 md:grid-cols-4 mt-4">
+        <Kpi label="Down payment" value={usd(m.down)} /><Kpi label="Base loan" value={usd(m.baseLoan)} /><Kpi label="Financed upfront fee" value={usd(m.upfrontFee)} /><Kpi label="Total loan" value={usd(m.totalLoan)} />
+        <Kpi label="Principal & interest" value={usd(m.pi, 2)} /><Kpi label="Taxes / mo" value={usd(m.tax, 2)} /><Kpi label="Mortgage insurance / mo" value={usd(m.mi, 2)} />
+        <Kpi label="Total housing payment" value={usd(m.housing, 2)} sub={{ green: 'At or under preferred', amber: 'Above preferred, within ceiling', red: 'Above your ceiling' }[paymentBand(m.housing, G.preferredMortgage, G.ceilingMortgage)]} />
+        <Kpi label="Headroom to ceiling" value={usd(m.headroom, 2)} /><Kpi label="Loan-to-value" value={`${m.ltv}%`} /><Kpi label="Front-end ratio" value={`${m.frontEnd}%`} /><Kpi label="Back-end DTI" value={`${m.backEnd}%`} />
+        <Kpi label="Total interest" value={usd(m.totalInterest)} /><Kpi label="Est. cash to close" value={usd(cash)} sub="Down + ~3% closing, less credits/assistance" />
+      </div>
+    </Section>
+    <Section title="Purchasing power matrix" intro={`Highest price where the full payment stays at or under your ${usd(G.ceilingMortgage)} ceiling. Green = also within ${usd(G.preferredMortgage)} preferred.`}>
+      <div className="overflow-x-auto"><table className="text-xs w-full"><thead><tr><th className="p-1 text-left">Rate</th>{downs.map((d) => <th key={d} className="p-1">{d}% down</th>)}</tr></thead>
+        <tbody>{rates.map((r) => (<tr key={r} className="border-t border-border/30"><td className="p-1 font-medium">{r}%</td>{downs.map((d) => {
+          const base = { downPct: d, ratePct: r, termYears: s.term, upfrontMiPct: d >= 20 ? 0 : s.ufmip, annualMiPct: d >= 20 ? 0 : s.mi, monthlyInsurance: s.ins, taxRatePct: s.price ? (s.tax / s.price) * 100 : G.taxRatePct };
+          const p = maxAffordablePrice(base, G.ceilingMortgage); const pp = maxAffordablePrice(base, G.preferredMortgage);
+          return <td key={d} className="p-1 text-center"><span className="text-emerald-500">{usd(pp)}</span><br /><span className="text-amber-500">{usd(p)}</span></td>; })}</tr>))}</tbody></table></div>
+      <p className="text-[11px] text-muted-foreground mt-2">Top number: preferred payment. Bottom: absolute ceiling. Does not assume a future refinance.</p>
+    </Section>
+    <Section title="Amortization (yearly)"><ResponsiveContainer width="100%" height={200}><LineChart data={amort}><CartesianGrid strokeOpacity={0.15} /><XAxis dataKey="year" /><YAxis tickFormatter={(v) => `$${Math.round(v / 1000)}k`} /><Tooltip formatter={(v: number) => usd(v)} /><Line dataKey="balance" stroke="#14b8a6" dot={false} /><Line dataKey="interest" stroke="#f97316" dot={false} /></LineChart></ResponsiveContainer></Section>
+  </div>);
+}

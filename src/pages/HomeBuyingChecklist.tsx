@@ -88,6 +88,7 @@ const HomeBuyingChecklist = () => {
           <p className="text-muted-foreground mt-1">
             Plan, simulate, and prepare — from down payment to closing.
           </p>
+          <a href="/home-purchase" className="inline-block mt-2 text-sm font-semibold text-prism-amber underline">Open the Home Purchase Command Center →</a>
           <PageOverview
             title="Home-Buying Readiness"
             description="A complete toolkit: AI coach, scenario comparison, calculators, loan types, state assistance, home search, and the original 8-question checklist."

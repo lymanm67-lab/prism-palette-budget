@@ -20,3 +20,4 @@
 
 - The Wealth Lens math lives in pure tested engines under src/lib/wealthLens; inputs stay in page memory and save only as explicit device-file downloads/imports until a per-user database table exists, so persona answers stay private.
 - Wealth Lens computes in real purchasing-power dollars and converts display amounts with the shared futureDollars helper at each amount's year, so inflation is never applied twice.
+- Home Purchase Command Center (/home-purchase/:section) math lives in the pure tested src/lib/homePurchase/engine.ts; data saves per module as hp_worksheets rows (worksheet_type "hpc_<module>") because new-table migrations currently fail; unknown values stay null and a failed must-have gate always means WALK AWAY.
