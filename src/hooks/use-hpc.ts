@@ -21,7 +21,7 @@ export function useHpcSheet<T>(module: string, initial: T) {
     queryKey: ['hpc', household?.id, type],
     enabled: !!household,
     queryFn: async () => {
-      const { data, error } = await supabase.from('hp_worksheets' as any).select('id,data').eq('household_id', household!.id).eq('worksheet_type', type).is('deleted_at', null).limit(1).maybeSingle();
+      const { data, error } = await supabase.from('hp_worksheets' as any).select('id,data').eq('household_id', household!.id).eq('worksheet_type', type).is('deleted_at', null).order('updated_at', { ascending: false }).limit(1).maybeSingle();
       if (error) throw error;
       return data as unknown as { id: string; data: { value: T } } | null;
     },
@@ -39,10 +39,24 @@ export function useHpcSheet<T>(module: string, initial: T) {
   const persist = async (v: T) => {
     if (!household) return;
     try {
-      const existing = qc.getQueryData<any>(['hpc', household.id, type]);
-      if (existing?.id) {
-        const { error } = await supabase.from('hp_worksheets' as any).update({ data: { value: v } } as any).eq('id', existing.id);
+      // Look in the database, not just the query cache: a cold cache used to insert a second
+      // row for the same module, and the reader could then pick up the empty one.
+      const { data: found, error: findError } = await supabase.from('hp_worksheets' as any)
+        .select('id').eq('household_id', household.id).eq('worksheet_type', type).is('deleted_at', null)
+        .order('updated_at', { ascending: false });
+      if (findError) throw findError;
+      const rows = (found ?? []) as unknown as { id: string }[];
+      if (rows.length) {
+        const [keep, ...dupes] = rows;
+        const { error } = await supabase.from('hp_worksheets' as any)
+          .update({ data: { value: v }, updated_at: new Date().toISOString() } as any).eq('id', keep.id);
         if (error) throw error;
+        if (dupes.length) {
+          const { error: dupeError } = await supabase.from('hp_worksheets' as any)
+            .update({ deleted_at: new Date().toISOString() } as any).in('id', dupes.map((r) => r.id));
+          if (dupeError) throw dupeError;
+        }
+        qc.setQueryData(['hpc', household.id, type], { id: keep.id, data: { value: v } });
       } else {
         const project_id = await ensureProject(household.id);
         const { data, error } = await supabase.from('hp_worksheets' as any).insert({ household_id: household.id, project_id, worksheet_type: type, data: { value: v } } as any).select('id,data').single();

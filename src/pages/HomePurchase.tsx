@@ -14,13 +14,14 @@ import { calcMortgage, amortization, maxAffordablePrice, paymentBand, SCORE_CATE
 import { RecordTable, FieldInput, newId, type Field, type Row } from '@/components/home-purchase/RecordTable';
 import PropertyAlerts from '@/components/home-purchase/PropertyAlerts';
 import PropertyIntelligence from '@/components/home-purchase/PropertyIntelligence';
+import NeighborhoodBenchmarks from '@/components/home-purchase/NeighborhoodBenchmarks';
 import type { AlertListing } from '@/lib/homePurchase/propertyAlerts';
 
 const usd = (n: number | null | undefined, d = 0) => (known(n) ? n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: d, minimumFractionDigits: d }) : 'Unknown');
 const daysUntil = (iso: string) => Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000);
 
 const SECTIONS = [
-  ['command', 'Command Center'], ['guardrails', 'Housing Guardrails'], ['tracker', 'Property Tracker'], ['alerts', 'Property Alerts'], ['intelligence', 'Property Intelligence'], ['comparison', 'Property Comparison'],
+  ['command', 'Command Center'], ['guardrails', 'Housing Guardrails'], ['tracker', 'Property Tracker'], ['alerts', 'Property Alerts'], ['intelligence', 'Property Intelligence'], ['neighborhoods', 'Neighborhood Benchmarks'], ['comparison', 'Property Comparison'],
   ['scorecard', 'Property Scorecard'], ['mortgage', 'Mortgage Lab'], ['valuation', 'Valuation and Comps'], ['offer', 'Offer Strategy'],
   ['negotiation', 'Negotiation Tracker'], ['inspections', 'Inspections and Repairs'], ['cash', 'Cash-to-Close'], ['lenders', 'Lender Comparison'],
   ['expansion', 'Expansion Planner'], ['education', 'Homebuyer Education'], ['closing', 'Closing Checklist'], ['documents', 'Document Vault'],
@@ -75,6 +76,7 @@ export default function HomePurchase() {
   const crit = useHpcSheet<Criterion[]>('criteria', DEFAULT_CRITERIA);
   const weights = useHpcSheet<Record<string, number>>('weights', Object.fromEntries(SCORE_CATEGORIES.map((c) => [c.key, c.weight])));
   const props = useHpcSheet<Row[]>('properties', []);
+  const neighborhoods = useHpcSheet<Row[]>('neighborhoods', []);
   const comps = useHpcSheet<Row[]>('comps', []);
   const offers = useHpcSheet<Row>('offer', { id: 'offer' });
   const ladder = useHpcSheet<Row[]>('negotiation', []);
@@ -206,6 +208,8 @@ export default function HomePurchase() {
         return <PropertyAlerts criteria={crit.value} onAdd={addAlertToTracker} />;
       case 'intelligence':
         return <PropertyIntelligence properties={props.value} selectedId={current?.id} onSelect={setSelected} onUpdate={(id, patch) => setProps((rows) => rows.map((row) => row.id === id ? { ...row, ...patch } : row))} />;
+      case 'neighborhoods':
+        return <NeighborhoodBenchmarks rows={neighborhoods.value} setRows={neighborhoods.setValue} />;
       case 'tracker':
         return (<Section title="Property Tracker & pipeline" intro="Leave anything you don't know blank — it stays Unknown, never zero. Change the pipeline status to move a property along.">
           <div className="flex gap-2 overflow-x-auto pb-3 mb-3">
