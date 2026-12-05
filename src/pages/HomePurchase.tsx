@@ -13,13 +13,14 @@ import { DEFAULT_GUARDRAILS, DEFAULT_CRITERIA, DEFAULT_COSTS, PIPELINE, REJECT_R
 import { calcMortgage, amortization, maxAffordablePrice, paymentBand, SCORE_CATEGORIES, scoreProperty, interpretScore, evaluateGates, decide, maxOffer, compStats, cashToClose, costAmount, buydownBreakEven, known, type CostItem, type GateStatus } from '@/lib/homePurchase/engine';
 import { RecordTable, FieldInput, newId, type Field, type Row } from '@/components/home-purchase/RecordTable';
 import PropertyAlerts from '@/components/home-purchase/PropertyAlerts';
+import PropertyIntelligence from '@/components/home-purchase/PropertyIntelligence';
 import type { AlertListing } from '@/lib/homePurchase/propertyAlerts';
 
 const usd = (n: number | null | undefined, d = 0) => (known(n) ? n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: d, minimumFractionDigits: d }) : 'Unknown');
 const daysUntil = (iso: string) => Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000);
 
 const SECTIONS = [
-  ['command', 'Command Center'], ['guardrails', 'Housing Guardrails'], ['tracker', 'Property Tracker'], ['alerts', 'Property Alerts'], ['comparison', 'Property Comparison'],
+  ['command', 'Command Center'], ['guardrails', 'Housing Guardrails'], ['tracker', 'Property Tracker'], ['alerts', 'Property Alerts'], ['intelligence', 'Property Intelligence'], ['comparison', 'Property Comparison'],
   ['scorecard', 'Property Scorecard'], ['mortgage', 'Mortgage Lab'], ['valuation', 'Valuation and Comps'], ['offer', 'Offer Strategy'],
   ['negotiation', 'Negotiation Tracker'], ['inspections', 'Inspections and Repairs'], ['cash', 'Cash-to-Close'], ['lenders', 'Lender Comparison'],
   ['expansion', 'Expansion Planner'], ['education', 'Homebuyer Education'], ['closing', 'Closing Checklist'], ['documents', 'Document Vault'],
@@ -203,6 +204,8 @@ export default function HomePurchase() {
       }
       case 'alerts':
         return <PropertyAlerts criteria={crit.value} onAdd={addAlertToTracker} />;
+      case 'intelligence':
+        return <PropertyIntelligence properties={props.value} selectedId={current?.id} onSelect={setSelected} onUpdate={(id, patch) => setProps((rows) => rows.map((row) => row.id === id ? { ...row, ...patch } : row))} />;
       case 'tracker':
         return (<Section title="Property Tracker & pipeline" intro="Leave anything you don't know blank — it stays Unknown, never zero. Change the pipeline status to move a property along.">
           <div className="flex gap-2 overflow-x-auto pb-3 mb-3">
@@ -215,6 +218,7 @@ export default function HomePurchase() {
           }))} fields={PROPERTY_FIELDS} addLabel="Add property" titleKey="nickname" empty="No properties yet."
             extra={(r) => { const a = analyze(r); const unverified = !r.verifiedOn; return (<div className="flex flex-wrap items-center gap-2 text-xs">
               <Badge className={verdictClass(a.verdict)}>{a.verdict}</Badge><span>Est. payment {usd(a.m?.housing)}</span>
+              <Link className="text-primary underline" to="/home-purchase/intelligence" onClick={() => setSelected(r.id)}>Market, history & risk details</Link>
               {unverified && <span className="flex items-center gap-1 text-amber-500"><AlertTriangle className="h-3 w-3" />Details not verified</span>}
               {(r.statusHistory ?? []).length > 0 && <span className="text-muted-foreground">History: {(r.statusHistory as any[]).map((h) => `${h.status} (${new Date(h.at).toLocaleDateString()})`).join(' → ')}</span>}
             </div>); }} />

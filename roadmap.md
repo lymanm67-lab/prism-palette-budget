@@ -1,4 +1,6 @@
 # Roadmap
+- [ ] Add property market, sale/tax history, reported-crime comparisons and sourced climate assessment
+- [ ] Verify property intelligence calculations, saving and public-source retrieval
 - [x] Update and verify the shared Gitmeid fee schedule without changing paid-off creditor debts
 - [x] Show completed credit-report review, negative-item updates, $215,000 pre-approval and September 2026 homebuyer course completion
 - [x] Add daily public property scans and pasted realtor email alerts to Home Purchase
