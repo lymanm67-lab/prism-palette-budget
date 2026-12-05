@@ -9,10 +9,10 @@ import { LOAN_DTI_LIMITS, LOAN_PROGRAM_OPTIONS, type LoanProgram } from '@/lib/h
 import { loadMortgageFico, saveMortgageFico, qualifyingFico, eligiblePrograms, BUREAU_MODEL, type MortgageFico } from '@/lib/home-buying/mortgage-fico';
 
 export default function CreditDebtImpact({ price: priceProp, onPriceChange }: { price?: number; onPriceChange?: (n: number) => void } = {}) {
-  const [priceLocal, setPriceLocal] = useState(350000);
+  const [priceLocal, setPriceLocal] = useState(215000);
   const price = priceProp ?? priceLocal;
   const setPrice = (n: number) => { onPriceChange ? onPriceChange(n) : setPriceLocal(n); };
-  const [downPct, setDownPct] = useState(10);
+  const [downPct, setDownPct] = useState(3.5);
   const [scores, setScoresState] = useState<MortgageFico>(() => loadMortgageFico());
   const setScores = (s: MortgageFico) => { setScoresState(s); saveMortgageFico(s); };
   const qualifying = qualifyingFico(scores);

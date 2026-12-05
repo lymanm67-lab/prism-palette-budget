@@ -2,7 +2,7 @@
 // Equifax = FICO 5, TransUnion = FICO 4, Experian = FICO 2.
 // The qualifying score is the MIDDLE of the three.
 
-export const MORTGAGE_FICO_KEY = 'prism.mortgageFicoScores.v1';
+export const MORTGAGE_FICO_KEY = 'prism.mortgageFicoScores.v2';
 
 export type MortgageFico = {
   Equifax?: number;      // FICO 5
@@ -12,13 +12,13 @@ export type MortgageFico = {
   source?: string;
 };
 
-// Seeded from the user's myFICO 3-bureau report (7/17/2026).
+// Updated tri-merge scores (12/5/2026): 688 / 703 / 711 → qualifying middle score 703.
 export const DEFAULT_MORTGAGE_FICO: MortgageFico = {
-  Equifax: 673,
-  TransUnion: 557,
-  Experian: 583,
-  asOf: '2026-07-17',
-  source: 'myFICO 3-Bureau Report',
+  Equifax: 688,
+  TransUnion: 703,
+  Experian: 711,
+  asOf: '2026-12-05',
+  source: 'Updated tri-merge (FHA approval $215,000)',
 };
 
 export const BUREAU_MODEL: Record<string, string> = {

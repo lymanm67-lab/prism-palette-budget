@@ -7,7 +7,7 @@ import { Home, PiggyBank, Save, RotateCcw } from 'lucide-react';
 import { calcMortgage, fmt$ } from '@/lib/home-buying/mortgage-math';
 import { toast } from 'sonner';
 
-const STORAGE_KEY = 'prism.housing-budget.v1';
+const STORAGE_KEY = 'prism.housing-budget.v2';
 
 interface HousingBudgetState {
   price: number;
@@ -30,13 +30,13 @@ interface HousingBudgetState {
 }
 
 const DEFAULTS: HousingBudgetState = {
-  price: 350000,
-  downPct: 10,
+  price: 215000,   // FHA 30-yr approval amount
+  downPct: 3.5,    // FHA minimum (3% conventional also available at 703)
   ratePct: 6.75,
   termYears: 30,
   propertyTaxPct: 1.6,   // Ohio avg ~1.6%
   insurancePct: 0.35,
-  pmiPct: 0.5,
+  pmiPct: 0.55,  // FHA annual MIP
   hoaMonthly: 0,
   maintPct: 1.0,
   utilities: 240,

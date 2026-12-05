@@ -9,7 +9,7 @@ import SharedCreditReports from './SharedCreditReports';
 import SharedVerificationDocs from './SharedVerificationDocs';
 
 export default function HomeBuyingCalculators() {
-  const [price, setPrice] = useState(185000);
+  const [price, setPrice] = useState(215000);
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted/30 border border-border/50 rounded-md px-3 py-2">
