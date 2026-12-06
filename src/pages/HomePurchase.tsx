@@ -9,6 +9,7 @@ import { Progress } from '@/components/ui/progress';
 import { Home, AlertTriangle, CheckCircle2, HelpCircle, XCircle, Printer, Search, Loader2 } from 'lucide-react';
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
+import { toggleCompare, comparedIds, MAX_COMPARE } from '@/lib/homePurchase/compareSelection';
 import { applyPropertyAutofill } from '@/lib/homePurchase/propertyAutofill';
 import { ResponsiveContainer, ScatterChart, Scatter, XAxis, YAxis, Tooltip, CartesianGrid, LineChart, Line, BarChart, Bar, ReferenceLine } from 'recharts';
 import { useHpcSheet } from '@/hooks/use-hpc';
@@ -92,6 +93,9 @@ export default function HomePurchase() {
   const docs = useHpcSheet<Row[]>('documents', []);
   const post = useHpcSheet<Row[]>('post', []);
   const [selected, setSelected] = useState<string | null>(null);
+  const [compareSel, setCompareSel] = useState<string[]>([]);
+  const [compareMsg, setCompareMsg] = useState('');
+  const onToggleCompare = (id: string) => { const r = toggleCompare(compareSel, id); setCompareSel(r.ids); setCompareMsg(r.limited ? `You can compare up to ${MAX_COMPARE} properties. Remove one first.` : ''); };
   const [lookups, setLookups] = useState<Record<string, { busy: boolean; message: string }>>({});
   const lookupRequests = useRef(new Map<string, string>());
 
@@ -114,6 +118,7 @@ export default function HomePurchase() {
   };
   const active = props.value.filter((p) => !['Rejected', 'Archived'].includes(p.status));
   const analyses = active.map((p) => ({ p, a: analyze(p) }));
+  const compareIds = comparedIds(compareSel, analyses.map(({ p }) => p.id));
   const current = props.value.find((p) => p.id === selected) ?? props.value[0];
   const setProps = props.setValue as (fn: (r: Row[]) => Row[]) => void;
   const lookupProperty = async (property: Row, retry = false) => {
@@ -247,6 +252,7 @@ export default function HomePurchase() {
           <div className="flex gap-2 overflow-x-auto pb-3 mb-3">
             {PIPELINE.map((s) => { const n = props.value.filter((p) => (p.status ?? 'Discovered') === s).length; return <div key={s} className={`shrink-0 rounded-md border px-2 py-1 text-[11px] ${n ? 'border-primary/50 bg-primary/10' : 'border-border/40 text-muted-foreground'}`}>{s} · {n}</div>; })}
           </div>
+          <div className="mb-3 flex flex-wrap items-center gap-2 text-sm"><span>{compareSel.length}/{MAX_COMPARE} selected to compare</span><Button asChild size="sm" disabled={!compareSel.length}><Link to="/home-purchase/comparison">Compare selected</Link></Button>{compareMsg && <span role="alert" className="text-amber-500">{compareMsg}</span>}</div>
           <RecordTable rows={props.value} setRows={(fn) => setProps((rs) => fn(rs).map((r) => {
             const prev = rs.find((x) => x.id === r.id);
             if (prev && prev.status !== r.status) return { ...r, statusHistory: [...(r.statusHistory ?? []), { status: r.status, at: new Date().toISOString() }] };
@@ -258,6 +264,7 @@ export default function HomePurchase() {
               <Button variant="outline" size="sm" disabled={lookups[r.id]?.busy || !r.address} onClick={() => void lookupProperty(r, true)}>{lookups[r.id]?.busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Search className="mr-1 h-4 w-4" />}Refresh property details</Button>
               {lookups[r.id] && <p role="status" className="w-full text-muted-foreground">{lookups[r.id].message}</p>}
               {r.intelligence?.sourceUrl && <a className="text-primary underline" href={r.intelligence.sourceUrl} target="_blank" rel="noreferrer">Public source</a>}
+              <Button variant={compareSel.includes(r.id) ? 'default' : 'outline'} size="sm" aria-pressed={compareSel.includes(r.id)} onClick={() => onToggleCompare(r.id)}>{compareSel.includes(r.id) ? 'In comparison' : 'Add to compare'}</Button>
               <Link className="text-primary underline" to="/home-purchase/intelligence" onClick={() => setSelected(r.id)}>Market, history & risk details</Link>
               {unverified && <span className="flex items-center gap-1 text-amber-500"><AlertTriangle className="h-3 w-3" />Details not verified</span>}
               {(r.statusHistory ?? []).length > 0 && <span className="text-muted-foreground">History: {(r.statusHistory as any[]).map((h) => `${h.status} (${new Date(h.at).toLocaleDateString()})`).join(' → ')}</span>}
@@ -265,9 +272,10 @@ export default function HomePurchase() {
         </Section>);
       case 'comparison':
         return (<Section title="Property Comparison" intro="Side by side, with must-have gates and the GO / HOLD / WALK AWAY decision.">
+          {analyses.length > 0 && <div className="mb-3 flex flex-wrap gap-2" aria-label="Choose properties to compare">{analyses.map(({ p }) => { const on = compareIds.includes(p.id); return <Button key={p.id} size="sm" variant={on ? 'default' : 'outline'} aria-pressed={on} onClick={() => { if (!compareSel.length) { setCompareSel(compareIds); const r = toggleCompare(compareIds, p.id); setCompareSel(r.ids); setCompareMsg(r.limited ? `You can compare up to ${MAX_COMPARE} properties. Remove one first.` : ''); } else onToggleCompare(p.id); }}>{p.nickname || p.address || 'Unnamed'}</Button>; })}<span className="self-center text-xs text-muted-foreground">{compareIds.length}/{MAX_COMPARE} shown</span>{compareMsg && <span role="alert" className="self-center text-xs text-amber-500">{compareMsg}</span>}</div>}
           {analyses.length === 0 ? <p className="text-sm text-muted-foreground">Add properties first.</p> : <div className="overflow-x-auto"><table className="w-full text-sm">
             <thead><tr className="text-left text-muted-foreground"><th className="p-2">Property</th><th>Price</th><th>Payment</th><th>Sq ft</th><th>Lot</th><th>Parking</th><th>Score</th><th>Gates</th><th>Decision</th></tr></thead>
-            <tbody>{analyses.map(({ p, a }) => (<tr key={p.id} className="border-t border-border/40">
+            <tbody>{analyses.filter(({ p }) => compareIds.includes(p.id)).map(({ p, a }) => (<tr key={p.id} className="border-t border-border/40">
               <td className="p-2 font-medium">{p.nickname || p.address || 'Unnamed'}</td><td>{usd(a.price)}</td>
               <td className={a.m ? { green: 'text-emerald-500', amber: 'text-amber-500', red: 'text-red-500' }[paymentBand(a.m.housing, G.preferredMortgage, G.ceilingMortgage)] : ''}>{usd(a.m?.housing)}</td>
               <td>{p.sqft ?? '?'}</td><td>{p.lotAcres ?? '?'}</td><td>{p.coveredParking ?? '?'}</td>
