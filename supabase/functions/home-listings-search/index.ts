@@ -3,6 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
+import { EMPTY_ALERT_HISTORY, excludeDismissedListings } from "../_shared/property-alert-history.ts";
 
 const responseHeaders = {
   ...corsHeaders,
@@ -255,7 +256,13 @@ async function runScheduledScans(service: any, apiKey: string) {
         const key = listingKey(listing); const old = merged.get(key);
         merged.set(key, old ? { ...old, ...listing, sources: Array.from(new Set([...(old.sources ?? []), ...(listing.sources ?? [])])), firstSeen: old.firstSeen ?? listing.firstSeen, lastSeen: at } : listing);
       }
-      const listings = [...merged.values()].slice(0, 100);
+      // Read history after the slow scan, and never overwrite it with scan results.
+      const { data: historyRow, error: historyError } = await service.from("hp_worksheets")
+        .select("data").eq("household_id", settingsRow.household_id)
+        .eq("worksheet_type", "hpc_alertHistory").is("deleted_at", null)
+        .order("updated_at", { ascending: false }).limit(1).maybeSingle();
+      if (historyError) throw historyError;
+      const listings = excludeDismissedListings([...merged.values()], historyRow?.data?.value ?? EMPTY_ALERT_HISTORY).slice(0, 100);
       const candidates = listings.filter((listing) => candidateAssessment(listing, filters)).length;
       const value = {
         listings, lastRunAt: at, sourceUrls: search.sourceUrls,

@@ -1,4 +1,6 @@
 import type { Criterion } from './defaults';
+export { EMPTY_ALERT_HISTORY, excludeDismissedListings, hasListingHistory, recordListingHistory } from '../../../supabase/functions/_shared/property-alert-history';
+export type { AlertHistory } from '../../../supabase/functions/_shared/property-alert-history';
 
 export interface AlertSettings {
   enabled: boolean;
