@@ -9,7 +9,7 @@ import { Progress } from '@/components/ui/progress';
 import { Home, AlertTriangle, CheckCircle2, HelpCircle, XCircle, Printer, Search, Loader2 } from 'lucide-react';
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
-import { toggleCompare, comparedIds, MAX_COMPARE } from '@/lib/homePurchase/compareSelection';
+import { toggleCompare, comparedIds, existingCompareIds, MAX_COMPARE } from '@/lib/homePurchase/compareSelection';
 import { applyPropertyAutofill } from '@/lib/homePurchase/propertyAutofill';
 import { ResponsiveContainer, ScatterChart, Scatter, XAxis, YAxis, Tooltip, CartesianGrid, LineChart, Line, BarChart, Bar, ReferenceLine } from 'recharts';
 import { useHpcSheet } from '@/hooks/use-hpc';
@@ -97,7 +97,8 @@ export default function HomePurchase() {
   const visits = useHpcSheet<Record<string, Visit>>('siteVisits', {});
   const [selected, setSelected] = useState<string | null>(null);
   const comparison = useHpcSheet<string[]>('comparison', []);
-  const compareSel = comparison.value;
+  // Old saved selections may contain deleted homes; they must not consume slots.
+  const compareSel = props.loading ? comparison.value : existingCompareIds(comparison.value, props.value.map((p) => p.id));
   const setCompareSel = comparison.setValue;
   const [compareMsg, setCompareMsg] = useState('');
   const onToggleCompare = (id: string) => { const r = toggleCompare(compareSel, id); setCompareSel(r.ids); setCompareMsg(r.limited ? `You can compare up to ${MAX_COMPARE} properties. Remove one first.` : ''); };
@@ -298,11 +299,20 @@ export default function HomePurchase() {
             {PIPELINE.map((s) => { const n = props.value.filter((p) => (p.status ?? 'Discovered') === s).length; return <div key={s} className={`shrink-0 rounded-md border px-2 py-1 text-[11px] ${n ? 'border-primary/50 bg-primary/10' : 'border-border/40 text-muted-foreground'}`}>{s} · {n}</div>; })}
           </div>
           <div className="mb-3 flex flex-wrap items-center gap-2 text-sm"><span>{compareSel.length}/{MAX_COMPARE} selected to compare</span><Button asChild size="sm" disabled={!compareSel.length}><Link to="/home-purchase/comparison">Compare selected</Link></Button>{compareMsg && <span role="alert" className="text-amber-500">{compareMsg}</span>}</div>
-          <RecordTable rows={props.value} setRows={(fn) => setProps((rs) => fn(rs).map((r) => {
+          <RecordTable rows={props.value} setRows={(fn) => {
+            const rs = props.value;
+            const next = fn(rs).map((r) => {
             const prev = rs.find((x) => x.id === r.id);
             if (prev && prev.status !== r.status) return { ...r, statusHistory: [...(r.statusHistory ?? []), { status: r.status, at: new Date().toISOString() }] };
             return r.status ? r : { ...r, status: 'Discovered' };
-          }))} fields={PROPERTY_FIELDS} addLabel="Add property" titleKey="address" empty="No properties yet."
+            });
+            props.setValue(next);
+            const retained = existingCompareIds(comparison.value, next.map((r) => r.id));
+            if (retained.length !== comparison.value.length) {
+              setCompareSel(retained);
+              setCompareMsg('');
+            }
+          }} fields={PROPERTY_FIELDS} addLabel="Add property" titleKey="address" empty="No properties yet."
             onFieldBlur={(row, field) => { if (field === 'address' || field === 'city') void lookupProperty(row); }}
             extra={(r) => { const a = analyze(r); const unverified = !r.verifiedOn; return (<div className="flex flex-wrap items-center gap-2 text-xs">
               <Badge className={verdictClass(a.verdict)}>{a.verdict}</Badge><span>Est. payment {usd(a.m?.housing)}</span>

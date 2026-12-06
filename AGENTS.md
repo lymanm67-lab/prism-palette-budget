@@ -1,5 +1,5 @@
 # Project Architecture Rules
-- Property comparison selections use the household's hpc_comparison worksheet through useHpcSheet, keeping Tracker and Comparison selections consistent after navigation and reload without a new table.
+- Property comparison selections use the household's hpc_comparison worksheet through useHpcSheet; reconcile ids against existing tracker rows for counts/toggles and persist pruning on tracker deletion, so missing homes never consume slots after navigation or reload.
 - Property-alert dismissal/view history lives separately in the household's hpc_alertHistory worksheet; frontend and scheduled scans share address/URL identity helpers so refreshed results cannot erase review decisions.
 - Property Tracker address entry uses authenticated public-source lookup and the tested propertyAutofill merge; preserve manual edits and pipeline decisions, ignore stale responses, and leave unavailable facts unknown.
 - Home-buying readiness uses the pure tested readiness engine with saved FHA guardrails, applicant gross pay and deduplicated outstanding contractual debts (deferred student loans included); living expenses never enter mortgage DTI and SBA exclusion requires lender confirmation.
