@@ -9,6 +9,7 @@ export interface AlertSettings {
 
 export interface AlertListing {
   id: string;
+  zoneName?: string | null;
   address: string;
   price: number | null;
   beds?: number;

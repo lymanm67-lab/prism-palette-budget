@@ -1,6 +1,6 @@
 import { mergeIntelligence, type PropertyIntelligence } from './propertyIntelligence';
 
-export const AUTOFILL_FIELDS = ['city', 'county', 'mls', 'listingUrl', 'askingPrice', 'originalPrice', 'sellerPurchasePrice', 'daysOnMarket', 'yearBuilt', 'style', 'beds', 'baths', 'halfBaths', 'sqft', 'basementSqft', 'lotAcres', 'coveredParking', 'basement', 'roofAge', 'hvacAge', 'annualTax', 'hoa', 'floodZone', 'sewer', 'zoning'] as const;
+export const AUTOFILL_FIELDS = ['city', 'county', 'mls', 'listingUrl', 'askingPrice', 'originalPrice', 'sellerPurchasePrice', 'daysOnMarket', 'yearBuilt', 'style', 'beds', 'baths', 'halfBaths', 'sqft', 'basementSqft', 'lotAcres', 'coveredParking', 'basement', 'roofAge', 'hvacAge', 'annualTax', 'hoa', 'floodZone', 'sewer', 'zoning', 'lat', 'lng'] as const;
 
 type Property = Record<string, unknown> & { intelligence?: PropertyIntelligence; autofilledValues?: Record<string, unknown> };
 /** Only source facts fill blanks; edited values and personal decisions are never overwritten. */

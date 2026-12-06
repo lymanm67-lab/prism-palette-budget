@@ -5,7 +5,15 @@ import { z } from 'npm:zod@3';
 const headers = { ...corsHeaders, 'Content-Type': 'application/json' };
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
 const supported = ['redfin.com', 'realtor.com', 'homes.com', 'zillow.com', 'firststreet.org', 'riskfactor.com', 'fiscaloffice.summitoh.net', 'summitoh.net'];
-const input = z.object({ url: z.string().url().max(2048).optional(), address: z.string().trim().min(5).max(300) });
+const input = z.object({ url: z.string().url().max(2048).optional(), address: z.string().trim().min(5).max(300), geocodeOnly: z.boolean().optional() });
+// U.S. Census geocoder: free, keyless; returns null when no exact match so locations are never invented.
+async function geocode(address: string) {
+  const url = `https://geocoding.geo.census.gov/geocoder/locations/onelineaddress?address=${encodeURIComponent(address)}&benchmark=Public_AR_Current&format=json`;
+  const r = await fetch(url, { signal: AbortSignal.timeout(15000) }).catch(() => null);
+  if (!r?.ok) return null;
+  const m = (await r.json().catch(() => null))?.result?.addressMatches?.[0]?.coordinates;
+  return typeof m?.x === 'number' && typeof m?.y === 'number' ? { lat: m.y, lng: m.x } : null;
+}
 const publicUrl = (value: string) => {
   try {
     const u = new URL(value);
@@ -60,6 +68,10 @@ Deno.serve(async (req) => {
     if (error || !data.user) return reply({ error: 'Sign in to retrieve property details' }, 401);
     const body = input.safeParse(await req.json().catch(() => null));
     if (!body.success) return reply({ error: 'Enter a property address (and a valid public URL if provided)', details: body.error.flatten() }, 400);
+    if (body.data.geocodeOnly) {
+      const point = await geocode(body.data.address);
+      return reply(point ?? { lat: null, lng: null, message: 'No exact address match' });
+    }
     if (body.data.url && !publicUrl(body.data.url))
       return reply({ error: 'Use a public Redfin, Realtor, Homes, Zillow, First Street, Risk Factor or Summit County property page' }, 400);
     // The existing project Firecrawl connection is direct-provider mode, not gateway mode.
@@ -109,8 +121,9 @@ Deno.serve(async (req) => {
       (facts.priceHistory?.length ?? 0) + (facts.sales?.length ?? 0) + (facts.taxes?.length ?? 0) > 0 ||
       (climate && [climate.flood, climate.wind, climate.heat, climate.fire, climate.air].some((v) => typeof v === 'number'));
     if (!hasDetails) return reply({ error: 'No supported facts were visible on this property page. Existing records were not changed.' }, 422);
+    const point = await geocode(body.data.address);
     return reply({
-      property: { ...Object.fromEntries(['city', 'county', 'mls', 'yearBuilt', 'style', 'beds', 'baths', 'halfBaths', 'sqft', 'basementSqft', 'lotAcres', 'coveredParking', 'basement', 'roofAge', 'hvacAge', 'hoa', 'floodZone', 'sewer', 'zoning', 'sellerPurchasePrice'].map((k) => [k, (facts as Record<string, unknown>)[k]])), listingUrl: url.toString(), askingPrice: facts.listingStatus === 'Sold' || facts.listingStatus === 'Off market' ? null : facts.askingPrice, originalPrice: facts.originalPrice, daysOnMarket: facts.daysOnMarket, annualTax: facts.annualTax },
+      property: { ...(point ?? {}), ...Object.fromEntries(['city', 'county', 'mls', 'yearBuilt', 'style', 'beds', 'baths', 'halfBaths', 'sqft', 'basementSqft', 'lotAcres', 'coveredParking', 'basement', 'roofAge', 'hvacAge', 'hoa', 'floodZone', 'sewer', 'zoning', 'sellerPurchasePrice'].map((k) => [k, (facts as Record<string, unknown>)[k]])), listingUrl: url.toString(), askingPrice: facts.listingStatus === 'Sold' || facts.listingStatus === 'Off market' ? null : facts.askingPrice, originalPrice: facts.originalPrice, daysOnMarket: facts.daysOnMarket, annualTax: facts.annualTax },
       intelligence: { listingDate: facts.listingDate, listingStatus: facts.listingStatus, closedDate: facts.closedDate,
         priceHistory: rows(facts.priceHistory?.filter((r) => typeof r.price === 'number' && r.date && !facts.sales?.some((s) => s.date === r.date && s.price === r.price))), sales: rows(facts.sales), taxes: rows(facts.taxes), climate,
         sourceUrl: url.toString(), retrievedAt: new Date().toISOString(), provenance: 'Public-page extraction; not a verified MLS feed' },

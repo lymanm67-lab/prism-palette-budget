@@ -135,7 +135,7 @@ export default function PropertyAlerts({ criteria, onAdd }: Props) {
           {displayed.map(({ listing, assessment }) => (
             <article key={listing.id} className="rounded-lg border border-border/50 bg-background/40 p-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{listing.address}</h3><Badge variant={assessment.isCandidate ? 'default' : 'destructive'}>{assessment.isCandidate ? 'Possible match' : 'Rule conflict'}</Badge>{hasListingHistory(listing, history.value.viewed) && <Badge variant="outline">Already viewed</Badge>}</div>
+                <div><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{listing.address}</h3><Badge variant={assessment.isCandidate ? 'default' : 'destructive'}>{assessment.isCandidate ? 'Possible match' : 'Rule conflict'}</Badge>{hasListingHistory(listing, history.value.viewed) && <Badge variant="outline">Already viewed</Badge>}{listing.zoneName && <Badge variant="secondary">{listing.zoneName}</Badge>}</div>
                   <p className="mt-1 text-lg font-bold text-prism-amber">{usd(listing.price)}</p>
                   <p className="text-sm text-muted-foreground">{listing.beds ?? '?'} beds · {listing.baths ?? '?'} baths · {listing.sqft?.toLocaleString() ?? '?'} sq ft · {listing.coveredParking ?? '?'} covered parking</p>
                   <p className="mt-1 text-xs text-muted-foreground">{listing.sources.join(' + ')} · Last seen {dateTime(listing.lastSeen)}</p></div>

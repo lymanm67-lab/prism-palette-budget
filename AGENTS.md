@@ -28,3 +28,7 @@
 - Home Purchase Command Center (/home-purchase/:section) math lives in the pure tested src/lib/homePurchase/engine.ts; data saves per module as hp_worksheets rows (worksheet_type "hpc_<module>") because new-table migrations currently fail; unknown values stay null and a failed must-have gate always means WALK AWAY.
 - The hp_worksheets hook reads the newest surviving row per module and, on save, updates that row and soft-deletes any extras, so a cold query cache can never create a duplicate row that hides the real data.
 - Property intelligence is stored with each tracked property's worksheet record and calculated in propertyIntelligence.ts; public extraction preserves missing values, cites sources and never claims licensed MLS/First Street access or official safety ratings.
+- Home Purchase navigation groups the unchanged /home-purchase/:section routes into four stages in src/lib/homePurchase/stages.ts; add new sections there so old links and stage tabs stay in sync.
+- HomeIQ search zones save as the hpc_zones worksheet; distance/zone math is pure in geo.ts and home coordinates come only from the Census geocoder (never guessed). The daily scan searches up to five active zones per household and tags listings with their zone.
+- Opportunity scores average only known factors (opportunityScore.ts); unknowns lower confidence, never the score.
+- Shareable reports and Hermes exports go through reports.ts redaction/whitelists so income, credit, savings, payments and offer plans never leave in a shareable file.

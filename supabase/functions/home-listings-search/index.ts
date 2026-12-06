@@ -219,7 +219,11 @@ async function runScheduledScans(service: any, apiKey: string) {
   const { data: settingsRows, error } = await service.from("hp_worksheets").select("household_id,project_id,data")
     .eq("worksheet_type", "hpc_alertSettings").is("deleted_at", null);
   if (error) throw error;
-  const enabled = (settingsRows ?? []).filter((row: any) => row.data?.value?.enabled === true && typeof row.data?.value?.location === "string" && row.data.value.location.trim());
+  const { data: zoneRows } = await service.from("hp_worksheets").select("household_id,data").eq("worksheet_type", "hpc_zones").is("deleted_at", null).order("updated_at", { ascending: false });
+  // Active search zones replace the single location; at most five zones per household per run bounds provider work.
+  const zonesFor = (householdId: string) => ((zoneRows ?? []).find((row: any) => row.household_id === householdId)?.data?.value ?? [])
+    .filter((z: any) => z?.active && typeof z.searchLocation === "string" && z.searchLocation.trim()).slice(0, 5);
+  const enabled = (settingsRows ?? []).filter((row: any) => row.data?.value?.enabled === true && ((typeof row.data?.value?.location === "string" && row.data.value.location.trim()) || zonesFor(row.household_id).length));
   const householdIds = enabled.map((row: any) => row.household_id);
   const summary = { households: enabled.length, listings: 0, candidates: 0, errors: [] as string[] };
   if (!householdIds.length) return summary;
@@ -235,8 +239,17 @@ async function runScheduledScans(service: any, apiKey: string) {
   for (const settingsRow of enabled.slice(0, 10)) {
     try {
       const criteria = criteriaRows?.find((row: any) => row.household_id === settingsRow.household_id)?.data?.value ?? [];
-      const filters = scheduledFilters(settingsRow.data.value, criteria);
-      const search = await runWebSearch(filters, apiKey);
+      const zones = zonesFor(settingsRow.household_id);
+      const targets = zones.length ? zones.map((z: any) => ({ zoneId: z.id, zoneName: z.name, location: z.searchLocation })) : [{ zoneId: null, zoneName: null, location: settingsRow.data.value.location }];
+      const filters = scheduledFilters({ location: targets[0].location }, criteria);
+      const search = { listings: [] as any[], sourceUrls: [] as string[], counts: { merged: 0 } };
+      for (const target of targets) {
+        try {
+          const part = await runWebSearch({ ...filters, location: String(target.location).trim() }, apiKey);
+          search.listings.push(...part.listings.map((listing: any) => ({ ...listing, zoneId: target.zoneId, zoneName: target.zoneName })));
+          search.sourceUrls.push(...part.sourceUrls); search.counts.merged += part.counts.merged;
+        } catch (error) { summary.errors.push(`${settingsRow.household_id}/${target.location}: ${error instanceof Error ? error.message : String(error)}`); }
+      }
       const at = new Date().toISOString();
       const previous = resultRows?.find((row: any) => row.household_id === settingsRow.household_id);
       const previousValue = previous?.data?.value ?? { listings: [], runs: [] };
@@ -247,6 +260,7 @@ async function runScheduledScans(service: any, apiKey: string) {
         return {
           id: old?.id ?? stableId(key), address: listing.address, price: listing.price, beds: listing.beds, baths: listing.baths,
           sqft: listing.sqft, coveredParking: listing.coveredParking, lotAcres: listing.lotAcres,
+          zoneId: listing.zoneId ?? old?.zoneId ?? null, zoneName: listing.zoneName ?? old?.zoneName ?? null,
           style: listing.style, propertyType: listing.propertyType, condition: listing.condition, description: listing.description, url: listing.url, sources: Array.from(new Set([...(old?.sources ?? []), "Web scan"])),
           firstSeen: old?.firstSeen ?? at, lastSeen: at,
         };
@@ -266,7 +280,7 @@ async function runScheduledScans(service: any, apiKey: string) {
       const candidates = listings.filter((listing) => candidateAssessment(listing, filters)).length;
       const value = {
         listings, lastRunAt: at, sourceUrls: search.sourceUrls,
-        runs: [{ at, source: "daily-web", found: web.length, candidates, message: `${search.counts.merged} unique public listings` }, ...(previousValue.runs ?? [])].slice(0, 12),
+        runs: [{ at, source: "daily-web", found: web.length, candidates, message: `${search.counts.merged} unique public listings across ${targets.length} zone(s)` }, ...(previousValue.runs ?? [])].slice(0, 12),
       };
       if (previous?.id) {
         const { error: updateError } = await service.from("hp_worksheets").update({ data: { value } }).eq("id", previous.id);

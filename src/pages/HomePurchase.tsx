@@ -20,17 +20,18 @@ import PropertyAlerts from '@/components/home-purchase/PropertyAlerts';
 import PropertyIntelligence from '@/components/home-purchase/PropertyIntelligence';
 import NeighborhoodBenchmarks from '@/components/home-purchase/NeighborhoodBenchmarks';
 import type { AlertListing } from '@/lib/homePurchase/propertyAlerts';
+import StageNav from '@/components/home-purchase/StageNav';
+import ZonesMap from '@/components/home-purchase/ZonesMap';
+import ComparisonCharts from '@/components/home-purchase/ComparisonCharts';
+import SiteVisit, { type Visit } from '@/components/home-purchase/SiteVisit';
+import ReportCenter, { type ReportHome } from '@/components/home-purchase/ReportCenter';
+import { DEFAULT_ZONES, zoneFit, type Zone } from '@/lib/homePurchase/geo';
+import { opportunityScore } from '@/lib/homePurchase/opportunityScore';
+import { crimeComparison } from '@/lib/homePurchase/propertyIntelligence';
 
 const usd = (n: number | null | undefined, d = 0) => (known(n) ? n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: d, minimumFractionDigits: d }) : 'Unknown');
 const daysUntil = (iso: string) => Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000);
 
-const SECTIONS = [
-  ['command', 'Command Center'], ['guardrails', 'Housing Guardrails'], ['tracker', 'Property Tracker'], ['alerts', 'Property Alerts'], ['intelligence', 'Property Intelligence'], ['neighborhoods', 'Neighborhood Benchmarks'], ['comparison', 'Property Comparison'],
-  ['scorecard', 'Property Scorecard'], ['mortgage', 'Mortgage Lab'], ['valuation', 'Valuation and Comps'], ['offer', 'Offer Strategy'],
-  ['negotiation', 'Negotiation Tracker'], ['inspections', 'Inspections and Repairs'], ['cash', 'Cash-to-Close'], ['lenders', 'Lender Comparison'],
-  ['expansion', 'Expansion Planner'], ['education', 'Homebuyer Education'], ['closing', 'Closing Checklist'], ['documents', 'Document Vault'],
-  ['readiness', 'Homeownership Readiness'], ['reports', 'Reports and Analytics'], ['post', 'Post-Purchase Management'],
-] as const;
 
 const PROPERTY_FIELDS: Field[] = [
   { key: 'address', label: 'Street address', hint: 'Include city and state for an exact match' }, { key: 'city', label: 'City, state, ZIP' }, { key: 'nickname', label: 'Nickname' },
@@ -92,6 +93,8 @@ export default function HomePurchase() {
   const closing = useHpcSheet<Row[]>('closing', CLOSING_STEPS.map((name) => ({ id: newId(), name, due: '', done: false })));
   const docs = useHpcSheet<Row[]>('documents', []);
   const post = useHpcSheet<Row[]>('post', []);
+  const zones = useHpcSheet<Zone[]>('zones', DEFAULT_ZONES);
+  const visits = useHpcSheet<Record<string, Visit>>('siteVisits', {});
   const [selected, setSelected] = useState<string | null>(null);
   const comparison = useHpcSheet<string[]>('comparison', []);
   const compareSel = comparison.value;
@@ -122,6 +125,14 @@ export default function HomePurchase() {
   const analyses = active.map((p) => ({ p, a: analyze(p) }));
   const compareIds = comparedIds(compareSel, analyses.map(({ p }) => p.id));
   const current = props.value.find((p) => p.id === selected) ?? props.value[0];
+  const opportunityOf = (p: Row) => {
+    const f = zoneFit(p, zones.value); const a = analyze(p);
+    const crime = p.intelligence?.crime?.[0] && p.intelligence?.crime?.[1] ? crimeComparison(p.intelligence.crime[0], p.intelligence.crime[1]) : null;
+    return { fit: f, ...opportunityScore({ insideZone: f.inside, milesFromCenter: f.miles, zoneRadius: f.zone?.radiusMiles ?? null, price: a.price, maxPrice,
+      originalPrice: known(p.originalPrice) ? p.originalPrice : null, daysOnMarket: known(p.daysOnMarket) ? p.daysOnMarket : null,
+      floodScore: typeof p.intelligence?.climate?.flood === 'number' ? p.intelligence.climate.flood : null, safetyIndex: typeof (crime as any)?.index === 'number' ? (crime as any).index : null }) };
+  };
+  const reportHome = (p: Row): ReportHome => { const a = analyze(p); const o = opportunityOf(p); return { ...p, name: p.nickname || p.address || 'Unnamed', verdict: a.verdict, score: a.sc.score ?? a.sc.preliminary, payment: a.m?.housing ?? null, zone: o.fit.zone?.name ?? null, opportunity: o.score }; };
   const setProps = props.setValue as (fn: (r: Row[]) => Row[]) => void;
   const lookupProperty = async (property: Row, retry = false) => {
     const address = [property.address, property.city].filter(Boolean).join(', ').trim();
@@ -174,6 +185,17 @@ export default function HomePurchase() {
         {props.value.map((p) => <option key={p.id} value={p.id}>{p.nickname || p.address || 'Unnamed property'}</option>)}
       </select></div>
   );
+
+  const frac = (n: number, d: number) => (d ? (n / d) * 100 : 0);
+  const stageProgress = {
+    prepare: frac(EDUCATION_SESSIONS.filter((x) => education.value[x.title]?.done).length + (G.preapproval ? 1 : 0) + (lenders.value.length >= 3 ? 1 : 0), EDUCATION_SESSIONS.length + 2),
+    find: frac((props.value.length ? 1 : 0) + (compareIds.length >= 2 ? 1 : 0) + (props.value.some((p) => known(p.lat)) ? 1 : 0), 3),
+    evaluate: frac(analyses.filter((x) => x.a.sc.score !== null).length, analyses.length),
+    buy: frac(closing.value.filter((c) => c.done).length, closing.value.length),
+  };
+  const doNext = !props.value.length ? { text: 'add your first home', to: '/home-purchase/tracker' }
+    : compareIds.length < 2 ? { text: 'compare two or more homes', to: '/home-purchase/comparison' }
+    : !analyses.some((x) => x.a.sc.score !== null) ? { text: 'score your top home', to: '/home-purchase/scorecard' } : { text: 'plan your offer', to: '/home-purchase/offer' };
 
   const body = (() => {
     switch (section) {
@@ -243,6 +265,27 @@ export default function HomePurchase() {
           </Section>
         </div>);
       }
+      case 'zones':
+        return <ZonesMap zones={zones.value} setZones={zones.setValue as any} properties={props.value} onUpdate={(id, patch) => setProps((rows) => rows.map((row) => row.id === id ? { ...row, ...patch } : row))} />;
+      case 'opportunity': {
+        if (!current) return <Section title="Opportunity Score"><PropertyPicker /></Section>;
+        const o = opportunityOf(current);
+        return (<Section title="Geographic opportunity score" intro="Averages only the factors we know. Unknown factors lower confidence instead of the score.">
+          <PropertyPicker />
+          <div className="flex flex-wrap items-end gap-6 mb-4"><div><p className="text-4xl font-bold">{o.score ?? '—'}</p><p className="text-sm">{o.label}</p></div>
+            <div className="flex-1 min-w-[10rem]"><p className="text-xs text-muted-foreground mb-1">Confidence {o.confidence}%</p><Progress value={o.confidence} /></div></div>
+          <div className="space-y-2">{o.factors.map((f) => <div key={f.key} className="grid grid-cols-[9rem_1fr_3rem] items-center gap-2 text-sm"><span>{f.label}</span>
+            {f.score === null ? <span className="text-xs text-muted-foreground">Unknown — {f.note}</span> : <div><div className="h-2 rounded-full bg-muted overflow-hidden"><div className="h-full bg-teal-500" style={{ width: `${f.score}%` }} /></div><p className="text-[11px] text-muted-foreground">{f.note}</p></div>}
+            <span className="text-right">{f.score ?? '—'}</span></div>)}</div>
+          {o.fit.zone && <p className="text-xs text-muted-foreground mt-3">{o.fit.miles} mi from the {o.fit.zone.name} center ({o.fit.inside ? 'inside' : 'outside'} its {o.fit.zone.radiusMiles}-mile radius).</p>}
+        </Section>);
+      }
+      case 'visit': {
+        if (!current) return <Section title="On-site Visit"><PropertyPicker /></Section>;
+        return (<div className="space-y-3"><PropertyPicker /><SiteVisit property={current} visit={visits.value[current.id] ?? { answers: {}, notes: '' }}
+          setVisit={(v) => visits.setValue((all) => ({ ...all, [current.id]: v }))}
+          onSendToScorecard={(sc) => setProps((rs) => rs.map((r) => (r.id === current.id ? { ...r, scores: { ...(r.scores ?? {}), ...sc } } : r)))} /></div>);
+      }
       case 'alerts':
         return <PropertyAlerts criteria={crit.value} onAdd={addAlertToTracker} />;
       case 'intelligence':
@@ -284,6 +327,7 @@ export default function HomePurchase() {
               <td>{a.sc.score ?? (a.sc.preliminary !== null ? `${a.sc.preliminary} (prelim)` : '—')}</td>
               <td><div className="flex gap-0.5">{a.gates.map((gt) => <span key={gt.key} title={`${gt.label}: ${gt.status}`}><GateIcon s={gt.status} /></span>)}</div></td>
               <td><Badge className={verdictClass(a.verdict)}>{a.verdict}</Badge></td></tr>))}</tbody></table></div>}
+          <ComparisonCharts data={analyses.filter(({ p }) => compareIds.includes(p.id)).map(({ p, a }) => ({ name: p.nickname || p.address || 'Unnamed', price: a.price, ppsf: known(a.price) && known(p.sqft) && p.sqft > 0 ? a.price / p.sqft : null, payment: a.m?.housing ?? null, tax: known(p.annualTax) ? p.annualTax : null, dom: known(p.daysOnMarket) ? p.daysOnMarket : null, score: a.sc.score ?? a.sc.preliminary }))} />
         </Section>);
       case 'scorecard': {
         if (!current) return <Section title="Property Scorecard"><PropertyPicker /></Section>;
@@ -428,13 +472,7 @@ export default function HomePurchase() {
         </Section>);
       }
       case 'reports':
-        return (<Section title="Reports and analytics" intro="Print a buyer summary. Your private maximum offer is never included.">
-          <Button onClick={() => window.print()}><Printer className="h-4 w-4 mr-1" />Print summary</Button>
-          <div className="mt-4 text-sm space-y-1"><p>Properties tracked: {props.value.length} · Active: {active.length}</p>
-            <p>Decisions: {['GO', 'HOLD', 'WALK AWAY'].map((v) => `${v} ${analyses.filter((x) => x.a.verdict === v).length}`).join(' · ')}</p>
-            <p>Cash required incl. reserves: {usd(costSummary.totalRequired)}</p><p>Max price at ceiling: {usd(maxAtCeiling)}</p></div>
-          {analyses.length > 0 && <ResponsiveContainer width="100%" height={200}><BarChart data={analyses.map((x) => ({ n: x.p.nickname || 'Property', score: x.a.sc.score ?? x.a.sc.preliminary ?? 0 }))}><XAxis dataKey="n" /><YAxis domain={[0, 100]} /><Tooltip /><ReferenceLine y={G.scoreThreshold} stroke="#f97316" strokeDasharray="4 4" /><Bar dataKey="score" fill="#14b8a6" /></BarChart></ResponsiveContainer>}
-        </Section>);
+        return <ReportCenter homes={props.value.map(reportHome)} compared={analyses.filter(({ p }) => compareIds.includes(p.id)).map(({ p }) => reportHome(p))} />;
       case 'post':
         return (<Section title="Post-purchase management" intro="After closing: maintenance schedule, warranties, tax escrow changes and improvements.">
           <RecordTable rows={post.value} setRows={post.setValue as any} addLabel="Add item" titleKey="task" empty="Nothing yet — this fills in after you buy." fields={[
@@ -448,9 +486,7 @@ export default function HomePurchase() {
   return (
     <div className="container mx-auto p-4 space-y-4">
       <div className="flex items-center gap-3"><Home className="h-7 w-7 text-prism-amber" /><div><h1 className="text-2xl font-bold">Home Purchase</h1><p className="text-sm text-muted-foreground">Research, evaluate, negotiate and buy without breaking your plan.</p></div></div>
-      <nav aria-label="Home Purchase sections" className="flex gap-1.5 overflow-x-auto pb-2">
-        {SECTIONS.map(([k, l], i) => <Link key={k} to={`/home-purchase/${k}`} className={`shrink-0 rounded-full px-3 py-1 text-xs border ${section === k ? 'bg-primary text-primary-foreground border-primary' : 'border-border/50 hover:bg-muted'}`}>{i + 1}. {l}</Link>)}
-      </nav>
+      <StageNav section={section} progress={stageProgress} doNext={doNext} />
       {g.loading ? <p className="text-sm text-muted-foreground">Loading…</p> : body}
     </div>
   );
