@@ -9,6 +9,26 @@ https://www.realtor.com/realestateandhomes-detail/123-Maple-St_Akron_OH_44301_M1
 Unsubscribe: https://www.realtor.com/unsubscribe?id=private`;
 
 describe('property alert parsing and matching', () => {
+  it('rejects multifamily investment properties even when numeric requirements pass', () => {
+    const listing = webListingToAlert({ address: '1 Test Road', price: 180000, beds: 4, baths: 2, sqft: 1800, coveredParking: 2, propertyType: 'Duplex', url: 'https://example.com/duplex' });
+    if (!listing) throw new Error('Expected listing');
+    expect(assessAlertListing(listing, alertCriteriaFrom([])).isCandidate).toBe(false);
+  });
+
+  it.each(['Fixer-upper', 'Needs major repairs', 'Tenant-occupied', 'Investor special', 'Not move-in ready'])('rejects %s for a primary home', (condition) => {
+    const listing = webListingToAlert({ address: '1 Test Road', price: 180000, propertyType: 'Single-family', condition, url: 'https://example.com/house' });
+    if (!listing) throw new Error('Expected listing');
+    expect(assessAlertListing(listing, alertCriteriaFrom([])).isCandidate).toBe(false);
+  });
+
+  it('accepts a stated move-in-ready single-family home while leaving missing condition unknown', () => {
+    const listing = webListingToAlert({ address: '1 Test Road', price: 180000, beds: 4, baths: 2, sqft: 1800, coveredParking: 2, propertyType: 'Single-family', condition: 'Move-in ready', url: 'https://example.com/house' });
+    if (!listing) throw new Error('Expected listing');
+    expect(assessAlertListing(listing, alertCriteriaFrom([])).fullyVerified).toBe(true);
+    const unknown = assessAlertListing({ ...listing, condition: undefined }, alertCriteriaFrom([]));
+    expect(unknown.fullyVerified).toBe(false);
+    expect(unknown.unknown).toContain('Move-in-ready condition (verify with inspection)');
+  });
   it('uses the full default criteria when no saved criteria row exists', () => {
     expect(alertCriteriaFrom([])).toEqual({ maxPrice: 199999, minBeds: 4, minBaths: 2, minSqft: 1700, minParking: 2 });
   });

@@ -21,6 +21,7 @@ const filtersSchema = z.object({
   style: z.string().max(80).optional(),
   needsGarage: z.boolean().optional(),
   needsBasement: z.boolean().optional(),
+  primaryHomeOnly: z.boolean().optional(),
 });
 const requestSchema = z.union([z.object({ scheduled: z.literal(true) }), filtersSchema]);
 type Filters = z.infer<typeof filtersSchema>;
@@ -35,6 +36,9 @@ interface RawListing {
   coveredParking?: number;
   lotAcres?: number;
   style?: string;
+  propertyType?: string;
+  condition?: string;
+  description?: string;
   url: string;
 }
 interface Listing extends RawListing { source: Source; sources?: Source[] }
@@ -43,7 +47,7 @@ const slug = (value: string) => encodeURIComponent(value.trim());
 const slugDash = (value: string) => value.trim().toLowerCase().replace(/,/g, "").replace(/\s+/g, "-");
 
 function buildRedfinUrl(filters: Filters) {
-  const parts: string[] = [];
+  const parts: string[] = filters.primaryHomeOnly ? ['property-type=house'] : [];
   if (filters.minPrice) parts.push(`min-price=${Math.round(filters.minPrice / 1000)}k`);
   if (filters.maxPrice) parts.push(`max-price=${Math.round(filters.maxPrice / 1000)}k`);
   if (filters.beds) parts.push(`min-beds=${filters.beds}`);
@@ -59,6 +63,7 @@ function buildRealtorUrl(filters: Filters) {
   if (filters.baths) parts.push(`baths-${filters.baths}`);
   if (filters.minPrice || filters.maxPrice) parts.push(`price-${filters.minPrice ?? "na"}-${filters.maxPrice ?? "na"}`);
   if (filters.minSqft) parts.push(`sqft-${filters.minSqft}`);
+  if (filters.primaryHomeOnly) parts.push('type-single-family-home');
   return parts.join("/");
 }
 function buildHomesUrl(filters: Filters) {
@@ -83,6 +88,7 @@ const listingSchema = {
           address: { type: "string" }, price: { type: "number" }, beds: { type: "number" }, baths: { type: "number" },
           sqft: { type: "number" }, coveredParking: { type: "number" }, lotAcres: { type: "number" },
           style: { type: "string" }, url: { type: "string" },
+          propertyType: { type: "string" }, condition: { type: "string" }, description: { type: "string" },
         },
         required: ["address", "price", "url"],
       },
@@ -96,7 +102,7 @@ const optionalNumber = (value: unknown) => {
   return Number.isFinite(number) && number > 0 ? number : undefined;
 };
 
-async function scrapeSource(source: Source, url: string, origin: string, apiKey: string): Promise<Listing[]> {
+async function scrapeSource(source: Source, url: string, origin: string, apiKey: string, primaryHomeOnly = false): Promise<Listing[]> {
   try {
     const response = await fetch(`${FIRECRAWL_V2}/scrape`, {
       method: "POST",
@@ -105,7 +111,7 @@ async function scrapeSource(source: Source, url: string, origin: string, apiKey:
         url, onlyMainContent: true, waitFor: 1500,
         formats: [{
           type: "json",
-          prompt: "Extract up to 20 active home listings from this real estate search page. For each: full address, price as a number, beds, baths, sqft, coveredParking (garage plus carport spaces only when explicitly stated), lotAcres, style when visible, and the full listing URL. Leave unavailable numeric fields null; never invent values.",
+          prompt: "Extract up to 20 active home listings from this real estate search page. For each: full address, price as a number, beds, baths, sqft, coveredParking (garage plus carport spaces only when explicitly stated), lotAcres, style, propertyType, condition, description with any repair or occupancy warnings, and the full listing URL. Leave unavailable fields null; never invent values or infer move-in readiness from photographs." + (primaryHomeOnly ? " Seek move-in-ready single-family primary residences, NOT investment properties. Exclude explicitly multifamily, condos, townhouses, fixer-uppers, investor specials and tenant-occupied properties. Unknown condition must remain unknown, not marked ready." : ""),
           schema: listingSchema,
         }],
       }),
@@ -121,6 +127,9 @@ async function scrapeSource(source: Source, url: string, origin: string, apiKey:
       beds: optionalNumber(listing.beds), baths: optionalNumber(listing.baths), sqft: optionalNumber(listing.sqft),
       coveredParking: optionalNumber(listing.coveredParking), lotAcres: optionalNumber(listing.lotAcres),
       style: listing.style ? String(listing.style) : undefined,
+      propertyType: listing.propertyType ? String(listing.propertyType) : undefined,
+      condition: listing.condition ? String(listing.condition) : undefined,
+      description: listing.description ? String(listing.description) : undefined,
       url: String(listing.url).startsWith("http") ? String(listing.url) : `${origin}${listing.url}`, source,
     }));
   } catch (error) {
@@ -153,9 +162,9 @@ function mergeAndDedupe(all: Listing[]) {
 async function runWebSearch(filters: Filters, apiKey: string) {
   const sourceUrls = { redfin: buildRedfinUrl(filters), realtor: buildRealtorUrl(filters), homes: buildHomesUrl(filters) };
   const [redfin, realtor, homes] = await Promise.all([
-    scrapeSource("redfin", sourceUrls.redfin, "https://www.redfin.com", apiKey),
-    scrapeSource("realtor", sourceUrls.realtor, "https://www.realtor.com", apiKey),
-    scrapeSource("homes", sourceUrls.homes, "https://www.homes.com", apiKey),
+    scrapeSource("redfin", sourceUrls.redfin, "https://www.redfin.com", apiKey, filters.primaryHomeOnly),
+    scrapeSource("realtor", sourceUrls.realtor, "https://www.realtor.com", apiKey, filters.primaryHomeOnly),
+    scrapeSource("homes", sourceUrls.homes, "https://www.homes.com", apiKey, filters.primaryHomeOnly),
   ]);
   const listings = mergeAndDedupe([...redfin, ...realtor, ...homes]);
   return { listings, sourceUrls, counts: { redfin: redfin.length, realtor: realtor.length, homes: homes.length, merged: listings.length } };
@@ -172,6 +181,7 @@ const criterionNumber = (criteria: any[], key: string, fallback: number) => {
 function scheduledFilters(settings: any, criteria: any[]): Filters {
   return {
     location: String(settings.location).trim(),
+    primaryHomeOnly: true,
     maxPrice: criterionNumber(criteria, "maxPrice", 199999),
     beds: criterionNumber(criteria, "beds", 4), baths: criterionNumber(criteria, "baths", 2),
     minSqft: criterionNumber(criteria, "minSqft", 1700), needsGarage: criterionNumber(criteria, "parking", 2) > 0,
@@ -192,6 +202,10 @@ function stableId(value: string) {
 }
 function candidateAssessment(listing: any, filters: Filters) {
   let failures = 0;
+  if (filters.primaryHomeOnly) {
+    const text = [listing.propertyType, listing.condition, listing.description, listing.notes, listing.style].filter(Boolean).join(' ');
+    if (/\b(multi[- ]?family|duplex|triplex|fourplex|condo(?:minium)?|townho(?:me|use)|apartment|commercial|fixer[- ]?upper|needs (?:major |extensive )?(?:repairs?|rehab|renovation)|handyman(?: special)?|investor(?:s)? (?:special|only)|tenant[- ]occupied|cash[- ]only|not (?:move[- ]in[- ]ready|habitable))\b/i.test(text)) failures++;
+  }
   if (listing.price > (filters.maxPrice ?? Infinity)) failures++;
   if (filters.beds && listing.beds && listing.beds < filters.beds) failures++;
   if (filters.baths && listing.baths && listing.baths < filters.baths) failures++;
@@ -232,7 +246,7 @@ async function runScheduledScans(service: any, apiKey: string) {
         return {
           id: old?.id ?? stableId(key), address: listing.address, price: listing.price, beds: listing.beds, baths: listing.baths,
           sqft: listing.sqft, coveredParking: listing.coveredParking, lotAcres: listing.lotAcres,
-          style: listing.style, url: listing.url, sources: Array.from(new Set([...(old?.sources ?? []), "Web scan"])),
+          style: listing.style, propertyType: listing.propertyType, condition: listing.condition, description: listing.description, url: listing.url, sources: Array.from(new Set([...(old?.sources ?? []), "Web scan"])),
           firstSeen: old?.firstSeen ?? at, lastSeen: at,
         };
       });

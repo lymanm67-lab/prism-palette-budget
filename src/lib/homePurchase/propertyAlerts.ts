@@ -15,6 +15,9 @@ export interface AlertListing {
   coveredParking?: number;
   lotAcres?: number;
   style?: string;
+  propertyType?: string;
+  condition?: string;
+  description?: string;
   url: string;
   sources: string[];
   firstSeen: string;
@@ -101,6 +104,9 @@ export function webListingToAlert(listing: Record<string, unknown>, at = new Dat
     beds: optionalNumber(listing.beds), baths: optionalNumber(listing.baths), sqft: optionalNumber(listing.sqft),
     coveredParking: optionalNumber(listing.coveredParking), lotAcres: optionalNumber(listing.lotAcres),
     style: listing.style ? String(listing.style) : undefined,
+    propertyType: listing.propertyType ? String(listing.propertyType) : undefined,
+    condition: listing.condition ? String(listing.condition) : undefined,
+    description: listing.description ? String(listing.description) : undefined,
     sources: ['Web scan'], firstSeen: at, lastSeen: at,
   };
 }
@@ -164,6 +170,13 @@ const money = (value: number) => `$${Math.round(value).toLocaleString('en-US')}`
 export function assessAlertListing(listing: AlertListing, criteria: AlertCriteria) {
   const failures: string[] = [];
   const unknown: string[] = [];
+  const text = [listing.propertyType, listing.condition, listing.description, listing.notes, listing.style].filter(Boolean).join(' ');
+  if (/\b(multi[- ]?family|duplex|triplex|fourplex|condo(?:minium)?|townho(?:me|use)|apartment|commercial)\b/i.test(text)) {
+    failures.push('Not a single-family home');
+  } else if (!/\b(single[- ]family|detached)\b/i.test(text)) unknown.push('Single-family property type');
+  if (/\b(fixer[- ]?upper|needs (?:major |extensive )?(?:repairs?|rehab|renovation)|handyman(?: special)?|investor(?:s)? (?:special|only)|tenant[- ]occupied|cash[- ]only|not (?:move[- ]in[- ]ready|habitable))\b/i.test(text)) {
+    failures.push('Not move-in ready for a primary home');
+  } else if (!/\b(move[- ]in[- ]ready|turn[- ]?key)\b/i.test(text)) unknown.push('Move-in-ready condition (verify with inspection)');
   if (criteria.maxPrice) {
     if (listing.price === null) unknown.push('Price');
     else if (listing.price > criteria.maxPrice) failures.push(`Price exceeds ${money(criteria.maxPrice)} maximum`);

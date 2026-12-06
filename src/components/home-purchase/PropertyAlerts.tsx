@@ -45,7 +45,7 @@ export default function PropertyAlerts({ criteria, onAdd }: Props) {
     setScanning(true);
     try {
       const { data, error } = await supabase.functions.invoke('home-listings-search', {
-        body: { location, maxPrice: rules.maxPrice, beds: rules.minBeds, baths: rules.minBaths, minSqft: rules.minSqft, needsGarage: rules.minParking > 0 },
+        body: { location, maxPrice: rules.maxPrice, beds: rules.minBeds, baths: rules.minBaths, minSqft: rules.minSqft, needsGarage: rules.minParking > 0, primaryHomeOnly: true },
       });
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
@@ -99,7 +99,7 @@ export default function PropertyAlerts({ criteria, onAdd }: Props) {
             <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={settings.value.enabled} onChange={(event) => settings.setValue((value) => ({ ...value, enabled: event.target.checked }))} />Daily scan enabled</label>
             <div><Label htmlFor="alert-location">Search location</Label><Input id="alert-location" value={settings.value.location} onChange={(event) => settings.setValue((value) => ({ ...value, location: event.target.value }))} placeholder="Akron, OH" /></div>
             <div className="flex flex-wrap gap-1.5 text-xs">
-              <Badge variant="outline">Up to {usd(rules.maxPrice)}</Badge><Badge variant="outline">{rules.minBeds}+ beds</Badge><Badge variant="outline">{rules.minBaths}+ baths</Badge><Badge variant="outline">{rules.minSqft.toLocaleString()}+ sq ft</Badge><Badge variant="outline">{rules.minParking}+ covered parking</Badge>
+              <Badge variant="outline">Single-family primary home</Badge><Badge variant="outline">Move-in ready</Badge><Badge variant="outline">Up to {usd(rules.maxPrice)}</Badge><Badge variant="outline">{rules.minBeds}+ beds</Badge><Badge variant="outline">{rules.minBaths}+ baths</Badge><Badge variant="outline">{rules.minSqft.toLocaleString()}+ sq ft</Badge><Badge variant="outline">{rules.minParking}+ covered parking</Badge>
               <Link to="/home-purchase/guardrails" className="text-prism-amber underline">Edit property requirements</Link>
             </div>
             <Button onClick={scanNow} disabled={scanning}>{scanning ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Radar className="mr-2 h-4 w-4" />}{scanning ? 'Scanning public listings…' : 'Scan now'}</Button>
@@ -120,7 +120,7 @@ export default function PropertyAlerts({ criteria, onAdd }: Props) {
       </div>
 
       <Card className="border-border/50 bg-card/70">
-        <CardHeader><div className="flex flex-wrap items-center justify-between gap-3"><div><CardTitle className="flex items-center gap-2 text-lg"><Bell className="h-5 w-5 text-prism-teal" />Property alert inbox</CardTitle><p className="text-sm text-muted-foreground">A candidate passes all known numeric requirements. Unknown details still need verification; this is not a final GO decision.</p></div>
+        <CardHeader><div className="flex flex-wrap items-center justify-between gap-3"><div><CardTitle className="flex items-center gap-2 text-lg"><Bell className="h-5 w-5 text-prism-teal" />Property alert inbox</CardTitle><p className="text-sm text-muted-foreground">Move-in-ready single-family homes for your primary residence. Multifamily, known fixer-uppers and tenant-occupied investment listings are not matches. Unconfirmed type or condition needs verification.</p></div>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={matchesOnly} onChange={(event) => setMatchesOnly(event.target.checked)} />Candidates only</label></div>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -138,7 +138,7 @@ export default function PropertyAlerts({ criteria, onAdd }: Props) {
               </div>
               {assessment.failures.length > 0 && <div className="mt-3 flex items-start gap-2 text-sm text-destructive"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /><span>{assessment.failures.join(' · ')}</span></div>}
               {assessment.unknown.length > 0 && <p className="mt-2 text-xs text-amber-500">Verify: {assessment.unknown.join(', ')}</p>}
-              {assessment.isCandidate && !assessment.failures.length && <p className="mt-2 flex items-center gap-1 text-xs text-emerald-500"><CheckCircle2 className="h-3.5 w-3.5" />No conflict with the known numeric requirements.</p>}
+              {assessment.isCandidate && !assessment.failures.length && <p className="mt-2 flex items-center gap-1 text-xs text-emerald-500"><CheckCircle2 className="h-3.5 w-3.5" />No conflict with the known home requirements; condition still needs inspection.</p>}
             </article>
           ))}
         </CardContent>
