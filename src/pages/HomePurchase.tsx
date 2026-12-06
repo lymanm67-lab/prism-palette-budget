@@ -93,7 +93,9 @@ export default function HomePurchase() {
   const docs = useHpcSheet<Row[]>('documents', []);
   const post = useHpcSheet<Row[]>('post', []);
   const [selected, setSelected] = useState<string | null>(null);
-  const [compareSel, setCompareSel] = useState<string[]>([]);
+  const comparison = useHpcSheet<string[]>('comparison', []);
+  const compareSel = comparison.value;
+  const setCompareSel = comparison.setValue;
   const [compareMsg, setCompareMsg] = useState('');
   const onToggleCompare = (id: string) => { const r = toggleCompare(compareSel, id); setCompareSel(r.ids); setCompareMsg(r.limited ? `You can compare up to ${MAX_COMPARE} properties. Remove one first.` : ''); };
   const [lookups, setLookups] = useState<Record<string, { busy: boolean; message: string }>>({});
