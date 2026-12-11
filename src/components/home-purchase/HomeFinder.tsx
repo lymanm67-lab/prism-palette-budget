@@ -19,6 +19,8 @@ import {
   compEstimate, pricePerSqft, renovationSummary, listingKey,
   type FinderCriteria, type PaymentScenario, type Comp, type Renovation, type ReqStatus, type PaymentVerdict,
 } from '@/lib/homePurchase/homeFinder';
+import Feasibility, { FEASIBILITY_BUCKET } from '@/components/home-purchase/Feasibility';
+import type { FeasibilityProject } from '@/lib/homePurchase/feasibility';
 
 type Provider = { value: number | null; low: number | null; high: number | null; source: string; retrievedOn: string };
 interface FinderState {
@@ -89,6 +91,9 @@ export default function HomeFinder({ rows, setRows, G, compareSel, onToggleCompa
   rows: Row[]; setRows: (fn: (r: Row[]) => Row[]) => void; G: Guardrails; compareSel: string[]; onToggleCompare: (id: string) => void; compareMsg: string;
 }) {
   const sheet = useHpcSheet<FinderState>('finder', EMPTY);
+  // Feasibility is its own worksheet so it never mixes with renovation cost or resale estimates.
+  const feas = useHpcSheet<Record<string, FeasibilityProject[]>>('feasibility', {});
+  const setFeas = (id: string, fn: (l: FeasibilityProject[]) => FeasibilityProject[]) => feas.setValue((prev) => ({ ...(prev ?? {}), [id]: fn(prev?.[id] ?? []) }));
   const S: FinderState = { ...EMPTY, ...sheet.value, criteria: { ...DEFAULT_FINDER_CRITERIA, ...sheet.value?.criteria } };
   const patch = (fn: (s: FinderState) => Partial<FinderState>) => sheet.setValue((prev) => { const cur = { ...EMPTY, ...prev }; return { ...cur, ...fn(cur) }; });
   const C = S.criteria;
@@ -121,6 +126,9 @@ export default function HomeFinder({ rows, setRows, G, compareSel, onToggleCompa
     setRows((rs) => rs.filter((r) => r.id !== id));
     const drop = <T,>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).filter(([k]) => k !== id));
     patch((s) => ({ review: drop(s.review), scenarios: drop(s.scenarios), comps: drop(s.comps), reno: drop(s.reno), provider: drop(s.provider) }));
+    const docs = (feas.value?.[id] ?? []).map((p) => p.document?.path).filter(Boolean) as string[];
+    if (docs.length) void supabase.storage.from(FEASIBILITY_BUCKET).remove(docs);
+    if (feas.value?.[id]) feas.setValue((prev) => drop(prev ?? {}));
   };
   const hasSample = rows.some((r) => listingKey(r.address) === listingKey(SAMPLE));
 
@@ -194,7 +202,7 @@ export default function HomeFinder({ rows, setRows, G, compareSel, onToggleCompa
     return (
       <Panel title={title(current)} intro="Enter or correct anything by hand. Blank means unknown — nothing is guessed.">
         <Tabs defaultValue="facts">
-          <TabsList className="flex flex-wrap h-auto"><TabsTrigger value="facts">Facts & fit</TabsTrigger><TabsTrigger value="payment">Payment & cash</TabsTrigger><TabsTrigger value="comps">Comparable sales</TabsTrigger><TabsTrigger value="reno">After-repair</TabsTrigger></TabsList>
+          <TabsList className="flex flex-wrap h-auto"><TabsTrigger value="facts">Facts & fit</TabsTrigger><TabsTrigger value="payment">Payment & cash</TabsTrigger><TabsTrigger value="comps">Comparable sales</TabsTrigger><TabsTrigger value="reno">After-repair</TabsTrigger><TabsTrigger value="feasibility">Feasibility</TabsTrigger></TabsList>
 
           <TabsContent value="facts" className="space-y-4">
             <Grid fields={HOME_FIELDS} value={current} onChange={(k, v) => updateHome(current.id, k, v)} />
@@ -271,6 +279,10 @@ export default function HomeFinder({ rows, setRows, G, compareSel, onToggleCompa
               <li>Total investment = purchase price + itemized renovation + contingency. Closing and holding costs are not included.</li>
               <li>After-repair value range is your own estimate{after.count ? `; your ${after.count} finished-condition comp${after.count === 1 ? '' : 's'} indicate ${usd(after.low)}–${usd(after.high)}` : '; no finished-condition comps selected yet'}.</li>
             </ul>
+          </TabsContent>
+
+          <TabsContent value="feasibility">
+            <Feasibility homeId={current.id} projects={feas.value?.[current.id] ?? []} onChange={(fn) => setFeas(current.id, fn)} />
           </TabsContent>
         </Tabs>
       </Panel>);
