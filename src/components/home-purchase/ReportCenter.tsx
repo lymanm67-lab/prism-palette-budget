@@ -35,7 +35,8 @@ function buildPdf(homes: ReportHome[], mode: ReportMode, title: string) {
 export default function ReportCenter({ homes, compared }: { homes: ReportHome[]; compared: ReportHome[] }) {
   const [mode, setMode] = useState<ReportMode>('shareable');
   const [pick, setPick] = useState(homes[0]?.id ?? '');
-  const one = homes.find((h) => h.id === pick);
+  // Homes load after the first render (and can be deleted), so fall back to the first home instead of a stale pick.
+  const one = homes.find((h) => h.id === pick) ?? homes[0];
   return (
     <div className="space-y-4">
       <Card className="border-border/50 bg-card/70 backdrop-blur"><CardHeader className="pb-2"><CardTitle className="text-lg">Report Center</CardTitle><p className="text-sm text-muted-foreground">Shareable reports remove income, credit, savings, payment estimates and offer plans so you can send them to an agent or family.</p></CardHeader>
@@ -43,7 +44,7 @@ export default function ReportCenter({ homes, compared }: { homes: ReportHome[];
           <div role="radiogroup" aria-label="Report version" className="inline-flex rounded-lg border border-border/50 p-1">{(['shareable', 'confidential'] as const).map((m) => <button key={m} role="radio" aria-checked={mode === m} onClick={() => setMode(m)} className={`px-3 py-1 text-sm rounded-md capitalize ${mode === m ? 'bg-primary text-primary-foreground' : ''}`}>{m}</button>)}</div>
           <div className="grid gap-3 md:grid-cols-3">
             <div className="rounded-lg border border-border/50 p-3 space-y-2"><p className="font-medium text-sm flex items-center gap-1"><FileText className="h-4 w-4" />Home binder</p>
-              <select aria-label="Home for binder" className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={pick} onChange={(e) => setPick(e.target.value)}>{homes.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</select>
+              <select aria-label="Home for binder" className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={one?.id ?? ''} onChange={(e) => setPick(e.target.value)}>{homes.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</select>
               <Button size="sm" disabled={!one} onClick={() => one && buildPdf([one], mode, `Home binder: ${one.name}`).save(`home-binder-${mode}.pdf`)}><FileDown className="h-4 w-4 mr-1" />Download PDF</Button></div>
             <div className="rounded-lg border border-border/50 p-3 space-y-2"><p className="font-medium text-sm flex items-center gap-1"><FileText className="h-4 w-4" />Comparison report</p>
               <p className="text-xs text-muted-foreground">{compared.length} home(s) selected in Comparison.</p>
