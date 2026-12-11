@@ -20,6 +20,7 @@ import PropertyAlerts from '@/components/home-purchase/PropertyAlerts';
 import PropertyIntelligence from '@/components/home-purchase/PropertyIntelligence';
 import NeighborhoodBenchmarks from '@/components/home-purchase/NeighborhoodBenchmarks';
 import type { AlertListing } from '@/lib/homePurchase/propertyAlerts';
+import HomeFinder from '@/components/home-purchase/HomeFinder';
 import StageNav from '@/components/home-purchase/StageNav';
 import ZonesMap from '@/components/home-purchase/ZonesMap';
 import ComparisonCharts from '@/components/home-purchase/ComparisonCharts';
@@ -293,6 +294,7 @@ export default function HomePurchase() {
         return <PropertyIntelligence properties={props.value} selectedId={current?.id} onSelect={setSelected} onUpdate={(id, patch) => setProps((rows) => rows.map((row) => row.id === id ? { ...row, ...patch } : row))} />;
       case 'neighborhoods':
         return <NeighborhoodBenchmarks rows={neighborhoods.value} setRows={neighborhoods.setValue} />;
+      case 'finder': return <HomeFinder rows={props.value} setRows={setProps} G={G} compareSel={compareSel} onToggleCompare={onToggleCompare} compareMsg={compareMsg} />;
       case 'tracker':
         return (<Section title="Property Tracker & pipeline" intro="Leave anything you don't know blank — it stays Unknown, never zero. Change the pipeline status to move a property along.">
           <div className="flex gap-2 overflow-x-auto pb-3 mb-3">

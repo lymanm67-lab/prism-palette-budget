@@ -1,4 +1,7 @@
 # Roadmap
+- [x] Home Finder phase 1: shortlist, requirement checks, payment and cash-to-close scenarios, manual comps, after-repair scenario, five-home comparison
+- [ ] Home Finder phase 2: verify RentCast comparable lookups with a real key (waits on the user's RentCast API key)
+- [ ] Home Finder phase 2: daily digest of new matches and price drops with preview, off by default (waits on the RentCast key)
 - [x] Populate tracker property facts automatically after address entry and verify lookup/saving
 - [x] Calibrate FHA readiness down payment and back-end DTI; verify tests and signed-in figures
 - [x] Add property market, sale/tax history, reported-crime comparisons and sourced climate assessment (public lookup plus sourced manual records; no licensed feeds)

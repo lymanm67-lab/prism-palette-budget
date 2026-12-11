@@ -58,8 +58,8 @@ describe('property alert parsing and matching', () => {
 
   it('rejects a home over the confirmed maximum price', () => {
     const criteria = alertCriteriaFrom(DEFAULT_CRITERIA);
-    const listing = webListingToAlert({ address: '1 Test Road', price: 200000, url: 'https://example.com/home' })!;
-    expect(assessAlertListing(listing, criteria).failures).toContain('Price exceeds $199,999 maximum');
+    const listing = webListingToAlert({ address: '1 Test Road', price: 200001, url: 'https://example.com/home' })!;
+    expect(assessAlertListing(listing, criteria).failures).toContain('Price exceeds $200,000 maximum');
   });
 
   it('keeps missing parking as unknown rather than inventing a pass or failure', () => {

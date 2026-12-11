@@ -2,7 +2,7 @@
 export type StageKey = 'prepare' | 'find' | 'evaluate' | 'buy';
 export const STAGES: { key: StageKey; label: string; intro: string; sections: [string, string][] }[] = [
   { key: 'prepare', label: 'Prepare', intro: 'Know your numbers before you shop.', sections: [['command', 'Command Center'], ['guardrails', 'Guardrails'], ['readiness', 'Readiness'], ['mortgage', 'Mortgage Lab'], ['lenders', 'Lenders'], ['cash', 'Cash-to-Close'], ['education', 'Education']] },
-  { key: 'find', label: 'Find & Compare', intro: 'Search your zones and line homes up side by side.', sections: [['zones', 'Search Zones & Map'], ['tracker', 'Tracker'], ['alerts', 'Alerts'], ['comparison', 'Comparison'], ['neighborhoods', 'Neighborhoods']] },
+  { key: 'find', label: 'Find & Compare', intro: 'Search your zones and line homes up side by side.', sections: [['finder', 'Home Finder'], ['zones', 'Search Zones & Map'], ['tracker', 'Tracker'], ['alerts', 'Alerts'], ['comparison', 'Comparison'], ['neighborhoods', 'Neighborhoods']] },
   { key: 'evaluate', label: 'Evaluate', intro: 'Dig into one home and decide if it is worth an offer.', sections: [['intelligence', 'Property Intelligence'], ['opportunity', 'Opportunity Score'], ['scorecard', 'Scorecard'], ['valuation', 'Valuation & Comps'], ['visit', 'On-site Visit'], ['inspections', 'Inspections'], ['expansion', 'Expansion']] },
   { key: 'buy', label: 'Buy & Own', intro: 'Offer, negotiate, close and settle in.', sections: [['offer', 'Offer'], ['negotiation', 'Negotiation'], ['closing', 'Closing Checklist'], ['documents', 'Documents'], ['reports', 'Report Center'], ['post', 'Post-Purchase']] },
 ];

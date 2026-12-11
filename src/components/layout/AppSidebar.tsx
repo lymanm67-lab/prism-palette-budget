@@ -104,6 +104,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: '/goals', icon: Target, label: 'Goals', color: 'text-prism-lime', essential: true },
       { to: '/home-buying', icon: Home, label: 'Home Buying', color: 'text-prism-amber' },
       { to: '/home-purchase', icon: Home, label: 'Home Purchase', color: 'text-prism-amber' },
+      { to: '/home-purchase/finder', icon: Search, label: 'Home Finder', color: 'text-prism-amber' },
     ],
     subGroups: [
       { subLabel: 'Investments', items: [

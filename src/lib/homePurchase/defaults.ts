@@ -14,7 +14,7 @@ export type Guardrails = typeof DEFAULT_GUARDRAILS;
 
 export interface Criterion { key: string; label: string; mandatory: boolean; enabled: boolean; value: string }
 export const DEFAULT_CRITERIA: Criterion[] = [
-  { key: 'maxPrice', label: 'Maximum listing price ($)', mandatory: true, enabled: true, value: '199999' },
+  { key: 'maxPrice', label: 'Maximum listing price ($)', mandatory: true, enabled: true, value: '200000' },
   { key: 'negotiated', label: 'Preferred negotiated price', mandatory: false, enabled: true, value: '$150,000–$185,000' },
   { key: 'type', label: 'Property type', mandatory: true, enabled: true, value: 'Single-family residence' },
   { key: 'minSqft', label: 'Minimum living space (sq ft)', mandatory: false, enabled: true, value: '1700' },

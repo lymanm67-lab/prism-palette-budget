@@ -32,3 +32,5 @@
 - HomeIQ search zones save as the hpc_zones worksheet; distance/zone math is pure in geo.ts and home coordinates come only from the Census geocoder (never guessed). The daily scan searches up to five active zones per household and tags listings with their zone.
 - Opportunity scores average only known factors (opportunityScore.ts); unknowns lower confidence, never the score.
 - Shareable reports and Hermes exports go through reports.ts redaction/whitelists so income, credit, savings, payments and offer plans never leave in a shareable file.
+- Home Finder (/home-purchase/finder) reuses the Tracker's homes and shared comparison list; its criteria, review status, payment scenarios, comps and renovation data save in the hpc_finder worksheet and all math is the pure tested homeFinder.ts, so there is never a second home list or a second payment rule.
+- RentCast is called only from the home-finder-comps function with the RENTCAST_API_KEY secret; without the key it reports not configured and Home Finder stays fully manual. Provider estimates and listing-record prices stay labeled unverified and separate from comp-based estimates.
