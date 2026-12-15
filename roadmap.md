@@ -27,3 +27,6 @@
 - [x] Net worth tile showed 166k — now uses Household Wealth math (~$1.3M)
 - [x] Budget used 104% — kept honest number; tile links to over-budget view when over
 - [x] Add a stand-alone SwingEdge™ public page and feature it as a core PrismMoney™ ecosystem capability
+- [x] Real Estate & Home Equity phase 1: home record (pending closing), Mortgage Freedom, payoff plans, closing worksheet, homeownership budget, refinance/HELOC, home projects, projections, reminders
+- [x] Attach the uploaded photo of 489 Mineola Avenue to the home card
+- [ ] Real Estate phase 2: feed a confirmed closing into the main Net Worth, Debt Payoff, Budgets and Retirement pages, plus bell notifications for reminders (waits on closing on Jan 8, 2027 and on loan statements for the main debt records, per user)
