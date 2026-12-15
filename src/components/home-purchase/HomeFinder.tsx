@@ -254,8 +254,8 @@ export default function HomeFinder({ rows, setRows, G, compareSel, onToggleCompa
                 : <p className="text-sm text-muted-foreground">Automatic lookups are off until a RentCast key is added. Everything here works with manual entry.</p>}
               {lookup.message && <p className="text-sm">{lookup.message}</p>}
             </div>
-            <CompList kind="sold" label="Closed sales" empty="No closed sales entered yet." />
-            <CompList kind="active" label="Active listings (not used in estimates)" empty="No active listings entered yet." />
+            {CompList({ kind: 'sold', label: 'Closed sales', empty: 'No closed sales entered yet.' })}
+            {CompList({ kind: 'active', label: 'Active listings (not used in estimates)', empty: 'No active listings entered yet.' })}
           </TabsContent>
 
           <TabsContent value="reno" className="space-y-4">
