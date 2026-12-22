@@ -116,3 +116,32 @@ describe('discovery', () => {
     expect(refundStrategy([], 4, 100)).toBeNull();
   });
 });
+
+// Regression set from the "Mortgage Acceleration Engine" audit (Dec 22, 2026). Every figure is calculated from these inputs.
+describe('seven-year acceleration regression', () => {
+  const loan = { balance: 213000, ratePct: 6.6, termMonths: 360, start: '2027-03' };
+  const ctx = { grossSalary: 70000, netFactorPct: 77, raisePct: 3, raiseMonth: 7, takeHome: 4363.52 };
+  const monthly: Strategy = { id: 'm', kind: 'MONTHLY', amount: 200, source: 'Monthly extra', active: true };
+  const lump: Strategy = { id: 'l', kind: 'ONE_TIME', amount: 1100, start: '2027-03', source: 'March lump sum', active: true };
+  const quarterly: Strategy = { id: 'q', kind: 'QUARTERLY', amount: 1900, months: [2, 5, 8, 11], source: 'Quarterly', active: true };
+  const refund: Strategy = { id: 'r', kind: 'ANNUAL', amount: 6000, months: [4], source: 'Tax refund', active: true };
+  const altRefund: Strategy = { id: 'ra', kind: 'ALTERNATING_ANNUAL', amount: 3000, altAmount: 6000, months: [4], source: 'Tax refund', active: true };
+  const raises: Strategy = { id: 'x', kind: 'RAISE_SHARE', pct: 100, source: 'Salary raises', active: true };
+  const stretch: Strategy = { id: 's', kind: 'ANNUAL', amount: 3000, months: [12], source: 'Stretch', active: true };
+  const base = project(loan);
+  const run = (list: Strategy[]) => { const p = project(loan, list, ctx); return { payoff: p.payoffMonth, months: p.months, interest: Math.round(p.totalInterest), saved: Math.round(base.totalInterest - p.totalInterest), p }; };
+  it('A: standard mortgage', () => { expect(base.payment).toBe(1360.34); expect(base.payoffMonth).toBe('2057-02'); expect(base.months).toBe(360); expect(base.totalInterest).toBe(276723.58); });
+  it('B: seven-year plan pays off Feb 2034 in 84 payments', () => { expect(run([monthly, lump, quarterly, refund, raises])).toMatchObject({ payoff: '2034-02', months: 84, interest: 55229, saved: 221494 }); });
+  it('C: alternating refunds', () => { expect(run([monthly, lump, quarterly, altRefund, raises])).toMatchObject({ payoff: '2034-05', months: 87, saved: 217751 }); });
+  it('D: plus the December stretch payment', () => { expect(run([monthly, lump, quarterly, altRefund, raises, stretch])).toMatchObject({ payoff: '2033-11', months: 81, saved: 222884 }); });
+  it('E: without salary raises', () => { expect(run([monthly, lump, quarterly, altRefund])).toMatchObject({ payoff: '2036-04', months: 110, saved: 205649 }); });
+  it('B: first five rows and every source counted together', () => {
+    const rows = run([monthly, lump, quarterly, refund, raises]).p.rows;
+    expect(rows.slice(0, 5).map((r) => [Math.round((1360.34 + r.extra) * 100) / 100, r.balance])).toEqual([[2660.34, 211511.16], [7560.34, 205114.12], [3460.34, 202781.91], [1560.34, 202336.87], [1695.09, 201754.63]]);
+  });
+  it('raises compound and stay in every later month', () => {
+    const at = (m: string) => Math.round((200 + strategyAmount(raises, m, ctx, loan.start)) * 100) / 100;
+    expect(['2027-03', '2027-07', '2028-07', '2029-07', '2030-07', '2031-07', '2032-07', '2033-07'].map(at)).toEqual([200, 334.75, 473.54, 616.5, 763.74, 915.41, 1071.62, 1232.52]);
+    expect(at('2028-06')).toBe(334.75);
+  });
+});

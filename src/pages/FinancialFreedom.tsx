@@ -47,7 +47,7 @@ const numIn = (v: string) => (v === '' ? null : +v);
 const INCOME_FIELDS: Field[] = [
   { key: 'grossSalary', label: 'Annual gross salary', type: 'number' }, { key: 'takeHome', label: 'Monthly take-home pay', type: 'number' },
   { key: 'payFrequency', label: 'Pay frequency', type: 'select', options: ['Weekly', 'Every two weeks', 'Twice a month', 'Monthly'] }, { key: 'employment', label: 'Employment status', type: 'select', options: ['Full-time', 'Part-time', 'Self-employed', 'Retired', 'Other'] },
-  { key: 'raisePct', label: 'Expected yearly raise %', type: 'number' }, { key: 'raiseMonth', label: 'Month raises take effect (1–12)', type: 'number' },
+  { key: 'raisePct', label: 'Expected yearly raise %', type: 'number' }, { key: 'netFactorPct', label: 'Share of a raise you take home %', type: 'number', hint: 'For example 77. With gross salary entered, raises are worked out from gross pay' }, { key: 'raiseMonth', label: 'Month raises take effect (1–12)', type: 'number' },
   { key: 'raiseSharePct', label: 'Share of each raise for your goals %', type: 'number', hint: '0, 25, 50, 75, 100 or your own figure' },
   { key: 'bonus', label: 'Bonus income / year', type: 'number' }, { key: 'consulting', label: 'Consulting income / year', type: 'number' }, { key: 'businessNet', label: 'Business income after expenses and taxes / year', type: 'number' },
   { key: 'partner', label: 'Spouse or partner contribution / month', type: 'number' }, { key: 'otherIncome', label: 'Other recurring income / month', type: 'number' },
@@ -103,7 +103,7 @@ export default function FinancialFreedom() {
   [demo, prop, prof.mortgage?.verifiedPayment]);
   const recordSurplus = !demo && loan && re.budget.netIncome != null && re.budget.baseMonth ? homeBudget(re.budget.lines, netIncomeFor(loan.start, re.budget.netIncome, re.budget.baseMonth, re.budget.raisePct), loan.start).surplus : null;
   const actualRaises = Object.fromEntries(((prof.income?.actualRaises ?? []) as { year?: number; amount?: number }[]).filter((r) => r.year && typeof r.amount === 'number').map((r) => [String(r.year), r.amount as number]));
-  const ctx: IncomeContext = demo ? DEMO.ctx : { takeHome: prof.income?.takeHome ?? re.budget.netIncome, raisePct: prof.income?.raisePct ?? re.budget.raisePct, raiseMonth: prof.income?.raiseMonth ?? 7, surplus: prof.income?.surplus ?? recordSurplus, actualRaises };
+  const ctx: IncomeContext = demo ? DEMO.ctx : { takeHome: prof.income?.takeHome ?? re.budget.netIncome, raisePct: prof.income?.raisePct ?? re.budget.raisePct, raiseMonth: prof.income?.raiseMonth ?? 7, surplus: prof.income?.surplus ?? recordSurplus, actualRaises, grossSalary: prof.income?.grossSalary ?? null, netFactorPct: prof.income?.netFactorPct ?? null };
   const forMortgage = (s: Strategy) => !s.targetDebt || s.targetDebt === mortgageLabel;
   const mortgageStrategies = strategies.filter(forMortgage);
   const base = useMemo(() => (loan ? project(loan) : null), [loan]);

@@ -22,7 +22,8 @@ export interface Strategy {
   /** Years in which this payment goes to another goal instead. */ skipYears?: number[] | string | null; custom?: { month: string; amount: number }[];
   /** Set when two entries with the same source and schedule really are separate payments. */ distinct?: boolean | null; notes?: string;
 }
-export interface IncomeContext { takeHome?: number | null; raisePct?: number | null; /** 1–12 */ raiseMonth?: number | null; surplus?: number | null; /** Actual monthly take-home increase by year, replacing the estimate. */ actualRaises?: Record<string, number> }
+export interface IncomeContext { takeHome?: number | null; raisePct?: number | null; /** 1–12 */ raiseMonth?: number | null; surplus?: number | null; /** Actual monthly take-home increase by year, replacing the estimate. */ actualRaises?: Record<string, number>;
+  /** When both are recorded, a raise is worked out as gross salary × raise % × the share taken home, instead of from take-home pay. */ grossSalary?: number | null; netFactorPct?: number | null }
 
 export const parseList = (v: number[] | string | null | undefined): number[] =>
   Array.isArray(v) ? v.filter((n) => Number.isFinite(n)) : typeof v === 'string' ? v.split(/[\s,;]+/).map(Number).filter((n) => Number.isFinite(n) && n > 0) : [];
@@ -37,7 +38,7 @@ export const isLive = (s: Strategy) => s.active !== false && s.status !== 'Cance
 
 /** Cumulative monthly take-home increase from raises between `from` and `month` (inclusive). An estimate unless actual raises are entered. */
 export function raiseIncrease(ctx: IncomeContext, from: string, month: string) {
-  const rm = num(ctx.raiseMonth) || 7; let income = num(ctx.takeHome); let total = 0;
+  const rm = num(ctx.raiseMonth) || 7; let income = num(ctx.grossSalary) > 0 && num(ctx.netFactorPct) > 0 ? (num(ctx.grossSalary) * num(ctx.netFactorPct)) / 1200 : num(ctx.takeHome); let total = 0;
   for (let y = yearOf(from); y <= yearOf(month); y++) {
     const at = `${y}-${String(rm).padStart(2, '0')}`; if (at < from || at > month) continue;
     const actual = ctx.actualRaises?.[String(y)];
