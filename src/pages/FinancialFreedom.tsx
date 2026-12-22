@@ -12,23 +12,25 @@ import { toast } from 'sonner';
 import { useHpcSheet } from '@/hooks/use-hpc';
 import { RecordTable, newId, type Field } from '@/components/home-purchase/RecordTable';
 import { Kpi, Section, ObjFields, usd, monthLabel, COLORS } from '@/components/real-estate/shared';
-import { EMPTY_STATE, equity, homeBudget, netIncomeFor, type REState } from '@/lib/realEstate/engine';
+import { EMPTY_STATE, equity, type REState } from '@/lib/realEstate/engine';
 import {
   project, runScenario, annualSummary, countedStrategies, strategyAmount, setRole, discoveryProgress, refundStrategy, parseList,
   DEMO, EMPTY_PROFILE, DISCOVERY_STEPS, KIND_LABEL, STRATEGY_STATUSES, SCENARIO_TEMPLATES, MAX_COMPARE,
   type Loan, type Strategy, type StrategyKind, type Scenario, type ScenarioRole, type DiscoveryProfile, type IncomeContext, type FillMode,
 } from '@/lib/financialFreedom/engine';
 import { detectConflicts } from '@/lib/financialFreedom/optimize';
+import { planInputs } from '@/lib/financialFreedom/plan';
+import { CalculationAudit, PayoffTargets } from '@/components/financial-freedom/Audit';
 import { Schedules, PaymentCalendar, CashFlowRecovery, EquityTracker, HouseholdPlanning, LoanDocuments, EMPTY_TRACKING, type Tracking, type P3Props } from '@/components/financial-freedom/Phase3';
 import { useAuth } from '@/contexts/AuthContext';
 import { ReadinessScore, RefinanceAnalyzer, WealthImpact, FinancialCoach, EMPTY_INTEL, type Intel, type P4Props } from '@/components/financial-freedom/Phase4';
 import { reviewSchedule } from '@/lib/financialFreedom/intelligence';
 import { PrincipalTiming, OpportunityCost, DebtOptimizer, PlanCheck, conflictInput, EMPTY_PLANNING, type Planning, type P2Props } from '@/components/financial-freedom/Phase2';
 
-const TABS: [string, string][] = [['dashboard', 'Dashboard'], ['discovery', 'Financial Discovery'], ['strategies', 'Payment Strategies'], ['scenarios', 'Scenario Lab'], ['timing', 'Principal Timing'], ['opportunity', 'Opportunity Cost'], ['debts', 'Debt Optimizer'], ['check', 'Plan Check'],
+const TABS: [string, string][] = [['dashboard', 'Dashboard'], ['discovery', 'Financial Discovery'], ['strategies', 'Payment Strategies'], ['scenarios', 'Scenario Lab'], ['targets', 'Payoff Targets'], ['audit', 'Calculation Audit'], ['timing', 'Principal Timing'], ['opportunity', 'Opportunity Cost'], ['debts', 'Debt Optimizer'], ['check', 'Plan Check'],
   ['schedules', 'Schedules & Payments'], ['calendar', 'Payment Calendar'], ['recovery', 'Cash Flow Recovery'], ['equity', 'Equity Tracker'], ['household', 'Household'], ['documents', 'Loan Documents'],
   ['readiness', 'Readiness Score'], ['refinance', 'Refinance & HELOC'], ['impact', 'Retirement & Net Worth'], ['coach', 'Financial Coach']];
-const GROUPS: [string, string[]][] = [['Plan', ['dashboard', 'discovery', 'strategies', 'scenarios']], ['Optimize', ['timing', 'opportunity', 'debts', 'check']], ['Track', ['schedules', 'calendar', 'recovery', 'equity', 'household', 'documents']], ['Decide', ['readiness', 'refinance', 'impact', 'coach']]];
+const GROUPS: [string, string[]][] = [['Plan', ['dashboard', 'discovery', 'strategies', 'scenarios', 'targets', 'audit']], ['Optimize', ['timing', 'opportunity', 'debts', 'check']], ['Track', ['schedules', 'calendar', 'recovery', 'equity', 'household', 'documents']], ['Decide', ['readiness', 'refinance', 'impact', 'coach']]];
 const n0 = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 const k = (v: number) => `$${Math.round(v / 1000)}k`;
 const selectCls = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm';
@@ -96,14 +98,9 @@ export default function FinancialFreedom() {
   const scenarios = demo ? demoScens : scenSheet.value ?? []; const setScenarios = demo ? setDemoScens : scenSheet.setValue;
   const loading = reSheet.loading || profSheet.loading || stratSheet.loading || scenSheet.loading || planSheet.loading || trackSheet.loading || intelSheet.loading;
 
-  const prop = re.properties.find((p) => p.status !== 'Archived' && n0(p.originalBalance) > 0) ?? null;
-  const mortgageLabel = demo ? 'Mortgage' : prop?.name || 'Mortgage';
-  const loan: Loan | null = useMemo(() => demo ? DEMO.loan : prop && n0(prop.termYears) > 0 && prop.firstPaymentDate
-    ? { balance: n0(prop.originalBalance), ratePct: n0(prop.rate), termMonths: n0(prop.termYears) * 12, start: prop.firstPaymentDate.slice(0, 7), payment: n0(prof.mortgage?.verifiedPayment) || null } : null,
-  [demo, prop, prof.mortgage?.verifiedPayment]);
-  const recordSurplus = !demo && loan && re.budget.netIncome != null && re.budget.baseMonth ? homeBudget(re.budget.lines, netIncomeFor(loan.start, re.budget.netIncome, re.budget.baseMonth, re.budget.raisePct), loan.start).surplus : null;
-  const actualRaises = Object.fromEntries(((prof.income?.actualRaises ?? []) as { year?: number; amount?: number }[]).filter((r) => r.year && typeof r.amount === 'number').map((r) => [String(r.year), r.amount as number]));
-  const ctx: IncomeContext = demo ? DEMO.ctx : { takeHome: prof.income?.takeHome ?? re.budget.netIncome, raisePct: prof.income?.raisePct ?? re.budget.raisePct, raiseMonth: prof.income?.raiseMonth ?? 7, surplus: prof.income?.surplus ?? recordSurplus, actualRaises, grossSalary: prof.income?.grossSalary ?? null, netFactorPct: prof.income?.netFactorPct ?? null };
+  const inputs = useMemo(() => planInputs(re, prof), [reSheet.value, profSheet.value]); // eslint-disable-line react-hooks/exhaustive-deps
+  const prop = inputs.prop; const recordSurplus = demo ? null : inputs.recordSurplus; const mortgageLabel = demo ? 'Mortgage' : inputs.mortgageLabel;
+  const loan: Loan | null = demo ? DEMO.loan : inputs.loan; const ctx: IncomeContext = demo ? DEMO.ctx : inputs.ctx;
   const forMortgage = (s: Strategy) => !s.targetDebt || s.targetDebt === mortgageLabel;
   const mortgageStrategies = strategies.filter(forMortgage);
   const base = useMemo(() => (loan ? project(loan) : null), [loan]);
@@ -303,6 +300,8 @@ export default function FinancialFreedom() {
           </div>); })}
         </div>);
       }
+      case 'targets': return <PayoffTargets {...p2} />;
+      case 'audit': return <CalculationAudit {...p2} />;
       case 'timing': return <PrincipalTiming {...p2} />;
       case 'opportunity': return <OpportunityCost {...p2} />;
       case 'debts': return <DebtOptimizer {...p2} />;

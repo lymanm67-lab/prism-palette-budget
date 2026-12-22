@@ -37,3 +37,6 @@
 
 - [x] Save and verify the approved alternating-refund Financial Freedom acceleration plan
 - [x] Link Real Estate to that plan while preserving all four existing plans
+
+- [x] Financial Freedom: calculation audit, 5/7/10/15-year payoff targets, Real Estate on the shared calculator
+- [x] Real Estate overview mortgage countdown shows 11 yr 11 mo instead of the saved acceleration plan (about 7 years)

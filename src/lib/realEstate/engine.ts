@@ -1,11 +1,7 @@
-// Real Estate & Home Equity: pure, tested money math. Amounts are rounded to cents at every step.
-export const cents = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+// Real Estate & Home Equity: pure, tested money math. Mortgage schedules run on the shared calculator in financialFreedom/core.ts.
+import { cents, addMonths, monthDiff, runSchedule, type ScheduleRow } from '../financialFreedom/core';
+export { cents, addMonths, monthDiff };
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
-export const addMonths = (ym: string, k: number) => {
-  const [y, m] = ym.split('-').map(Number); const t = y * 12 + (m - 1) + k;
-  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`;
-};
-export const monthDiff = (a: string, b: string) => { const [ay, am] = a.split('-').map(Number); const [by, bm] = b.split('-').map(Number); return (by - ay) * 12 + (bm - am); };
 
 export type PropertyStatus = 'Pending Closing' | 'Owned' | 'Archived';
 export interface Valuation { id: string; date: string; value: number; verified: boolean; source?: string; note?: string }
@@ -28,20 +24,11 @@ export function monthlyPI(balance: number, ratePct: number, months: number) {
   return cents(r === 0 ? balance / months : (balance * r) / (1 - Math.pow(1 + r, -months)));
 }
 
-export interface AmortRow { n: number; month: string; interest: number; principal: number; extra: number; balance: number }
-/** Month-by-month schedule. Only principal and extra principal reduce the balance; interest is an expense. */
+export type AmortRow = ScheduleRow;
+/** Month-by-month schedule from the shared calculator. Only principal and extra principal reduce the balance; interest is an expense. */
 export function amortize(o: { balance: number; ratePct: number; termMonths: number; start: string; extra?: (n: number, year: number, month: string) => number }) {
-  const r = o.ratePct / 1200; const payment = monthlyPI(o.balance, o.ratePct, o.termMonths);
-  const rows: AmortRow[] = []; let b = cents(o.balance); let totalInterest = 0; let totalExtra = 0;
-  for (let n = 1; b > 0.004 && n <= o.termMonths; n++) {
-    const month = addMonths(o.start, n - 1);
-    const interest = cents(b * r);
-    const principal = n === o.termMonths ? b : Math.min(b, cents(payment - interest));
-    const extra = Math.min(cents(b - principal), Math.max(0, cents(o.extra?.(n, Math.ceil(n / 12), month) ?? 0)));
-    b = cents(b - principal - extra); totalInterest = cents(totalInterest + interest); totalExtra = cents(totalExtra + extra);
-    rows.push({ n, month, interest, principal, extra, balance: b });
-  }
-  return { payment, rows, totalInterest, totalExtra, months: rows.length, payoffMonth: rows.length ? rows[rows.length - 1].month : o.start };
+  const s = runSchedule({ balance: o.balance, ratePct: o.ratePct, termMonths: o.termMonths, start: o.start, extra: o.extra ? (n, month) => o.extra!(n, Math.ceil(n / 12), month) : undefined });
+  return { payment: s.payment, rows: s.rows, totalInterest: s.totalInterest, totalExtra: s.totalExtra, months: s.months, payoffMonth: s.payoffMonth };
 }
 export function annualView(rows: AmortRow[]) {
   const out: { year: number; interest: number; principal: number; extra: number; balance: number }[] = [];

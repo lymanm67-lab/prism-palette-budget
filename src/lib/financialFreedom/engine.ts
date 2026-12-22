@@ -1,6 +1,6 @@
 // Financial Freedom Intelligence: central loan projection engine. Pure and tested.
 // Balances are carried at full precision and rounded to cents only for display, so totals match the standard amortization formula.
-import { cents, addMonths, monthDiff } from '@/lib/realEstate/engine';
+import { cents, monthDiff, exactPayment, runSchedule, type ScheduleRow } from './core';
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 const yearOf = (ym: string) => Number(ym.slice(0, 4));
@@ -29,11 +29,7 @@ export const parseList = (v: number[] | string | null | undefined): number[] =>
   Array.isArray(v) ? v.filter((n) => Number.isFinite(n)) : typeof v === 'string' ? v.split(/[\s,;]+/).map(Number).filter((n) => Number.isFinite(n) && n > 0) : [];
 const DEFAULT_MONTHS: Partial<Record<StrategyKind, number[]>> = { QUARTERLY: [3, 6, 9, 12], SEMIANNUAL: [6, 12], ANNUAL: [12], ALTERNATING_ANNUAL: [4] };
 
-/** Unrounded level payment: P × r / (1 − (1 + r)^−n). */
-export function exactPayment(balance: number, ratePct: number, months: number) {
-  if (balance <= 0 || months <= 0) return 0; const r = ratePct / 1200;
-  return r === 0 ? balance / months : (balance * r) / (1 - Math.pow(1 + r, -months));
-}
+export { exactPayment };
 export const isLive = (s: Strategy) => s.active !== false && s.status !== 'Canceled' && s.status !== 'Postponed' && !!s.kind;
 
 /** Cumulative monthly take-home increase from raises between `from` and `month` (inclusive). An estimate unless actual raises are entered. */
@@ -82,38 +78,17 @@ export function countedStrategies(list: Strategy[]) {
   return { counted, duplicates };
 }
 
-export interface ProjRow { n: number; month: string; opening: number; interest: number; principal: number; extra: number; balance: number; cumInterest: number; missed?: boolean }
-/**
- * Month-by-month projection (scheduled monthly estimate). Only principal and extra principal reduce the balance;
- * extra payments never exceed what is still owed, and the last payment is trimmed so nothing is overpaid.
- */
+export type ProjRow = ScheduleRow;
+/** Month-by-month projection on the shared calculator, with each strategy's share of the extra principal tracked by source. */
 export function project(loan: Loan, strategies: Strategy[] = [], ctx: IncomeContext = {}, opts: { missed?: string[] } = {}) {
-  const r = num(loan.ratePct) / 1200; const term = Math.max(0, Math.round(num(loan.termMonths)));
-  const verified = num(loan.payment) > 0; const pay = verified ? num(loan.payment) : exactPayment(num(loan.balance), num(loan.ratePct), term);
-  const { counted, duplicates } = countedStrategies(strategies);
-  const rows: ProjRow[] = []; let b = Math.max(0, num(loan.balance)); let cumI = 0; let totalExtra = 0; let negAm = false;
-  const bySource: Record<string, number> = {}; const cap = verified ? 720 : term;
-  for (let n = 1; b > 0.005 && n <= cap; n++) {
-    const month = addMonths(loan.start, n - 1); const opening = b; const interest = b * r; cumI += interest;
-    const missed = !!opts.missed?.includes(month);
-    let principal = missed ? -interest : Math.min(b, pay - interest);
-    if (!missed && !verified && n === term) principal = b;
-    if (principal < 0) negAm = true;
-    const room = Math.max(0, b - principal); let extra = 0;
-    if (!missed) {
-      const parts = counted.map((s) => [s, Math.max(0, strategyAmount(s, month, ctx, loan.start))] as const).filter(([, a]) => a > 0);
-      const asked = parts.reduce((t, [, a]) => t + a, 0); extra = Math.min(room, asked); const scale = asked > 0 ? extra / asked : 0;
-      for (const [s, a] of parts) { const k = s.source?.trim() || s.name?.trim() || KIND_LABEL[s.kind!]; bySource[k] = (bySource[k] ?? 0) + a * scale; }
-    }
-    b = b - principal - extra; if (b < 0.005) b = 0; totalExtra += extra;
-    rows.push({ n, month, opening: cents(opening), interest: cents(interest), principal: cents(principal), extra: cents(extra), balance: cents(b), cumInterest: cents(cumI), ...(missed ? { missed } : {}) });
-  }
-  const principalPaid = num(loan.balance) - b;
-  return {
-    payment: cents(pay), rows, months: rows.length, payoffMonth: rows.length ? rows[rows.length - 1].month : loan.start, paidOff: b === 0,
-    totalInterest: cents(cumI), totalExtra: cents(totalExtra), totalPaid: cents(cumI + principalPaid), endingBalance: cents(b), negativeAmortization: negAm, duplicates,
-    bySource: Object.fromEntries(Object.entries(bySource).map(([k, v]) => [k, cents(v)])),
-  };
+  const { counted, duplicates } = countedStrategies(strategies); const bySource: Record<string, number> = {};
+  const run = runSchedule({ ...loan, missed: opts.missed, extra: (_n, month, room) => {
+    const parts = counted.map((s) => [s, Math.max(0, strategyAmount(s, month, ctx, loan.start))] as const).filter(([, a]) => a > 0);
+    const asked = parts.reduce((t, [, a]) => t + a, 0); const scale = asked > 0 ? Math.min(room, asked) / asked : 0;
+    for (const [s, a] of parts) { const k = s.source?.trim() || s.name?.trim() || KIND_LABEL[s.kind!]; bySource[k] = (bySource[k] ?? 0) + a * scale; }
+    return asked;
+  } });
+  return { ...run, duplicates, bySource: Object.fromEntries(Object.entries(bySource).map(([k, v]) => [k, cents(v)])) };
 }
 export type Projection = ReturnType<typeof project>;
 export const savings = (base: Projection, plan: Projection) => ({ interestSaved: cents(base.totalInterest - plan.totalInterest), monthsSaved: base.months - plan.months });

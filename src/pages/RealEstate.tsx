@@ -6,13 +6,16 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Progress } from '@/components/ui/progress';
+import { officialPlan, asHomePlan } from '@/lib/financialFreedom/plan';
+import { EMPTY_PROFILE, type Strategy, type Scenario, type DiscoveryProfile } from '@/lib/financialFreedom/engine';
+import { TargetTable } from '@/components/financial-freedom/Audit';
 import { Building2, Plus, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { ResponsiveContainer, LineChart, Line, BarChart, Bar, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, Legend } from 'recharts';
 import { useHpcSheet } from '@/hooks/use-hpc';
 import { RecordTable, newId, type Field } from '@/components/home-purchase/RecordTable';
 import { Kpi, Section, ObjFields, Attachments, useSignedUrl, usd, monthLabel, thisMonth, COLORS } from '@/components/real-estate/shared';
 import {
-  EMPTY_STATE, DEFAULT_PLANS, amortize, annualView, housingPayment, equity, applyValuation, netWorth, closingSummary, runPlan, extraForTarget, helocTransfer, simulateOption,
+  EMPTY_STATE, DEFAULT_PLANS, amortize, annualView, housingPayment, equity, applyValuation, netWorth, closingSummary, runPlan, helocTransfer, simulateOption,
   splitWindfall, redirections, retirementLoanTreatment, homeBudget, netIncomeFor, sweepPlan, projectFunding, projectWealth, monthDiff, addMonths, cents,
   type REState, type Property, type PlanDef, type DebtOption,
 } from '@/lib/realEstate/engine';
@@ -50,6 +53,7 @@ function PropertyCard({ p, active, onPick }: { p: Property; active: boolean; onP
 export default function RealEstate() {
   const { tab = 'overview' } = useParams(); const [params, setParams] = useSearchParams();
   const sheet = useHpcSheet<REState>('realEstate', EMPTY_STATE);
+  const profSheet = useHpcSheet<DiscoveryProfile>('freedomProfile', EMPTY_PROFILE); const stratSheet = useHpcSheet<Strategy[]>('freedomStrategies', []); const scenSheet = useHpcSheet<Scenario[]>('freedomScenarios', []);
   const st = useMemo<REState>(() => { const v = sheet.value ?? EMPTY_STATE; return { ...EMPTY_STATE, ...v, budget: { ...EMPTY_STATE.budget, ...v.budget }, sweep: { ...EMPTY_STATE.sweep, ...v.sweep }, refi: { ...EMPTY_STATE.refi, ...v.refi }, projection: { ...EMPTY_STATE.projection, ...v.projection }, plans: v.plans?.length ? v.plans : DEFAULT_PLANS }; }, [sheet.value]);
   const patch = (p: Partial<REState>) => sheet.setValue((v) => ({ ...EMPTY_STATE, ...v, ...p }));
   const list = <K extends keyof REState>(key: K) => (fn: (rows: any[]) => any[]) => sheet.setValue((v) => ({ ...EMPTY_STATE, ...v, [key]: fn(((v as any)?.[key] ?? []) as any[]) }));
@@ -59,14 +63,16 @@ export default function RealEstate() {
   const visible = st.properties.filter((p) => showAll || p.status !== 'Archived');
   const home = st.properties.find((p) => p.id === params.get('home')) ?? visible[0];
   const setHome = (p: Partial<Property>) => home && patch({ properties: st.properties.map((x) => (x.id === home.id ? { ...x, ...p } : x)) });
-  const pickPlan = params.get('plan') ?? 'conservative';
   const setParam = (key: string, v: string) => setParams((prev) => { const n = new URLSearchParams(prev); n.set(key, v); return n; }, { replace: true });
 
   const month = st.budget.viewMonth || thisMonth();
   const income = st.budget.netIncome == null ? 0 : st.budget.baseMonth ? netIncomeFor(month, st.budget.netIncome, st.budget.baseMonth, st.budget.raisePct) : st.budget.netIncome;
   const budget = homeBudget(st.budget.lines, income, month);
   const h = home ? housingPayment(home) : null; const e = home ? equity(home) : null;
-  const plans = useMemo(() => (home && n0(home.originalBalance) > 0 ? st.plans.map((p) => runPlan(home, p, { budgetSurplus: budget.surplus, birthDate: st.birthDate || undefined })) : []), [home, st.plans, budget.surplus, st.birthDate]);
+  // The Official plan saved in Financial Freedom leads here too, so both areas show the same payoff date.
+  const official = useMemo(() => { const o = officialPlan(st, { ...EMPTY_PROFILE, ...profSheet.value }, stratSheet.value ?? [], scenSheet.value ?? []); return o && home && o.prop.id === home.id ? o : null; }, [st, profSheet.value, stratSheet.value, scenSheet.value, home]);
+  const plans = useMemo(() => (home && n0(home.originalBalance) > 0 ? [...(official ? [asHomePlan(official, home, { budgetSurplus: budget.surplus, birthDate: st.birthDate || undefined })] : []), ...st.plans.map((p) => runPlan(home, p, { budgetSurplus: budget.surplus, birthDate: st.birthDate || undefined }))] : []), [home, st.plans, budget.surplus, st.birthDate, official]);
+  const pickPlan = params.get('plan') ?? (official ? 'freedom' : 'conservative');
   const plan = plans.find((p) => p.key === pickPlan) ?? plans[0];
   const red = redirections(st.debts);
   const closing = home ? st.closing[home.id] ?? {} : {}; const cs = home ? closingSummary(home, closing) : null;
@@ -81,7 +87,7 @@ export default function RealEstate() {
       case 'overview': return (<div className="space-y-4">
         {plan && home && <div className="rounded-xl border border-prism-amber/40 bg-prism-amber/10 p-4"><p className="text-xs uppercase tracking-wide text-prism-amber">Mortgage Freedom countdown</p>
           <p className="text-2xl font-bold">{Math.floor(Math.max(0, monthDiff(thisMonth(), plan.payoffMonth)) / 12)} years, {Math.max(0, monthDiff(thisMonth(), plan.payoffMonth)) % 12} months</p>
-          <p className="text-sm text-muted-foreground">to a paid-off home in {monthLabel(plan.payoffMonth)} on the {plan.label} plan{plan.ageAtPayoff != null ? ` (age ${plan.ageAtPayoff})` : ''}. {home.status === 'Pending Closing' ? 'Projected — the purchase has not closed yet.' : ''}</p></div>}
+          <p className="text-sm text-muted-foreground">to a paid-off home in {monthLabel(plan.payoffMonth)} on {plan.key === 'freedom' ? `your Official Financial Freedom plan, "${plan.label}"` : `the ${plan.label} plan`}{plan.ageAtPayoff != null ? ` (age ${plan.ageAtPayoff})` : ''}. {home.status === 'Pending Closing' ? 'Projected — the purchase has not closed yet.' : ''}</p></div>}
         <Section title="Your properties" intro="Each home shows its value, loan and equity. A home that is still Pending Closing stays out of your actual net worth." action={<div className="flex gap-2"><Button variant="ghost" size="sm" onClick={() => setShowAll((s) => !s)}>{showAll ? 'Hide archived' : 'Show archived'}</Button><Button size="sm" onClick={() => { const id = newId(); patch({ properties: [...st.properties, { id, status: 'Pending Closing', valuations: [] }] }); setParam('home', id); }}><Plus className="h-4 w-4 mr-1" />Add property</Button></div>}>
           {visible.length === 0 ? <p className="text-sm text-muted-foreground">No properties yet. Add your home to start tracking its value, mortgage and equity.</p> :
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{visible.map((p) => <PropertyCard key={p.id} p={p} active={p.id === home?.id} onPick={() => setParam('home', p.id)} />)}</div>}
@@ -114,7 +120,7 @@ export default function RealEstate() {
         const pct = n0(home.originalBalance) > 0 ? Math.round((principalPaid / n0(home.originalBalance)) * 100) : 0;
         const trad = plans.find((p) => p.key === 'traditional') ?? plans[0];
         return (<div className="space-y-4">
-          <PlanPicker plans={st.plans} value={plan.key} onChange={(v) => setParam('plan', v)} />
+          <PlanPicker plans={plans} value={plan.key} onChange={(v) => setParam('plan', v)} />
           <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
             <Kpi label="Original mortgage" value={usd(home.originalBalance, 2)} /><Kpi label="Current balance" value={usd(e!.mortgage, 2)} /><Kpi label="Principal paid" value={usd(principalPaid, 2)} /><Kpi label="Interest paid so far" value={usd(interestPaid, 2)} sub="From the schedule to date" />
             <Kpi label="Home equity" value={usd(e!.equity, 2)} sub={e!.equityPct === null ? undefined : `${e!.equityPct}%`} /><Kpi label="Remaining term" value={`${Math.floor(Math.max(0, monthDiff(now, plan.payoffMonth)) / 12)} yr ${Math.max(0, monthDiff(now, plan.payoffMonth)) % 12} mo`} /><Kpi label="Projected payoff" value={monthLabel(plan.payoffMonth)} sub={plan.ageAtPayoff != null ? `Age ${plan.ageAtPayoff}` : undefined} /><Kpi label="Interest saved" value={usd(plan.interestSaved)} sub={`${plan.monthsSaved} payments eliminated`} />
@@ -148,17 +154,17 @@ export default function RealEstate() {
         const chart = Array.from({ length: maxYears }, (_, i) => Object.fromEntries([['year', i + 1], ...plans.map((p) => [p.label, p.yearEnd[i]?.balance ?? 0])]));
         const term = n0(home.termYears) * 12;
         return (<div className="space-y-4">
-          <Section title="Financial Freedom acceleration plan" intro="Keep comparing the four plans below. Your separately saved Financial Freedom plan combines monthly, quarterly, refund and salary-raise contributions.">
+          <Section title="Financial Freedom acceleration plan" intro={official ? "Your Official Financial Freedom plan is the first column below and drives the countdown. It combines monthly, quarterly, refund and salary-raise contributions; the four plans after it are kept for comparison." : "Mark a scenario as Official in Financial Freedom and it will appear here and drive the countdown."}>
             <Button asChild variant="outline"><Link to="/financial-freedom/scenarios">View saved acceleration plan</Link></Button>
           </Section>
-          <Section title="Four ways to pay off the mortgage" intro={`Calculated from your loan, not fixed results. A "full payment" is your whole monthly payment of ${usd(h!.total, 2)}. Surplus comes from the ${monthLabel(month)} budget.`}>
+          <Section title="Compare ways to pay off the mortgage" intro={`Calculated from your loan, not fixed results. A "full payment" is your whole monthly payment of ${usd(h!.total, 2)}. Surplus comes from the ${monthLabel(month)} budget.`}>
             <div className="overflow-x-auto"><table className="text-xs w-full tabular-nums"><thead><tr><th className="p-1 text-left">Measure</th>{plans.map((p) => <th key={p.key} className="p-1 text-right">{p.label}</th>)}</tr></thead>
               <tbody>{rows.map(([l, f]) => <tr key={l} className="border-t border-border/30"><td className="p-1">{l}</td>{plans.map((p) => <td key={p.key} className="p-1 text-right">{f(p)}</td>)}</tr>)}</tbody></table></div>
             {plans.some((p) => p.additionalIncomeRequired > 0) && <p className="mt-2 flex items-start gap-1 text-xs text-prism-amber"><AlertTriangle className="h-4 w-4 shrink-0" />Some plans need more than your current budget surplus. The gap is shown as additional income needed; nothing is assumed to be available.</p>}
           </Section>
           <Section title="Remaining balance by year"><ResponsiveContainer width="100%" height={260}><LineChart data={chart}><CartesianGrid strokeOpacity={0.15} vertical={false} /><XAxis dataKey="year" tick={{ fontSize: 10 }} /><YAxis tick={{ fontSize: 10 }} tickFormatter={k} width={44} /><Tooltip formatter={(v: number) => usd(v)} /><Legend />{plans.map((p, i) => <Line key={p.key} dataKey={p.label} stroke={COLORS[i % COLORS.length]} dot={false} />)}</LineChart></ResponsiveContainer></Section>
-          <Section title="Payoff targets" intro="Level extra principal needed every month to be mortgage-free in each period.">
-            <div className="grid gap-3 grid-cols-2 md:grid-cols-4">{[5, 7, 8, 10].map((y) => { const x = extraForTarget(n0(home.originalBalance), n0(home.rate), term, y); return <Kpi key={y} label={`${y}-year payoff`} value={`${usd(x, 2)} / mo extra`} sub={x > budget.surplus ? `${usd(cents(x - budget.surplus), 2)} more income needed` : 'Within current surplus'} />; })}</div>
+          <Section title="Payoff targets" intro="Level extra principal needed, on top of the standard payment, to be mortgage-free by each target.">
+            <TargetTable loan={{ balance: n0(home.originalBalance), ratePct: n0(home.rate), termMonths: term, start: (home.firstPaymentDate || thisMonth()).slice(0, 7) }} surplus={budget.surplus} />
           </Section>
           <Section title="Adjust each plan" intro="Extra payments per loan year (the last row repeats), a monthly extra amount, and payments redirected once another debt ends.">
             <div className="grid gap-4 lg:grid-cols-2">{st.plans.map((p) => <PlanEditor key={p.key} plan={p} onChange={(np) => patch({ plans: st.plans.map((x) => (x.key === p.key ? np : x)) })} />)}</div>
@@ -287,7 +293,7 @@ export default function RealEstate() {
             <div className="grid gap-3 grid-cols-2 md:grid-cols-3"><Kpi label="Actual assets" value={usd(nw.actual.assets)} /><Kpi label="Actual liabilities" value={usd(nw.actual.liabilities)} /><Kpi label="Actual net worth" value={usd(nw.actual.netWorth)} /><Kpi label="Projected assets" value={usd(nw.projected.assets)} /><Kpi label="Projected liabilities" value={usd(nw.projected.liabilities)} /><Kpi label="Projected net worth" value={usd(nw.projected.netWorth)} sub="After closing" /></div>
           </Section>
           <Section title="Long-range illustration" intro="Appreciation and returns are illustrations, not guarantees. After the mortgage is paid off, principal, interest and mortgage insurance flow to investments; taxes, insurance and maintenance continue.">
-            <div className="flex flex-wrap items-center gap-2 mb-3"><span className="text-xs text-muted-foreground">Home appreciation:</span>{[0, 2, 3, 5].map((a) => <Button key={a} size="sm" variant={P.appreciationPct === a ? 'default' : 'outline'} onClick={() => setP('appreciationPct', a)}>{a}%</Button>)}<PlanPicker plans={st.plans} value={plan.key} onChange={(v) => setParam('plan', v)} /></div>
+            <div className="flex flex-wrap items-center gap-2 mb-3"><span className="text-xs text-muted-foreground">Home appreciation:</span>{[0, 2, 3, 5].map((a) => <Button key={a} size="sm" variant={P.appreciationPct === a ? 'default' : 'outline'} onClick={() => setP('appreciationPct', a)}>{a}%</Button>)}<PlanPicker plans={plans} value={plan.key} onChange={(v) => setParam('plan', v)} /></div>
             <ObjFields value={P} onChange={setP} fields={[{ key: 'retirement', label: 'Retirement investments today', type: 'number' }, { key: 'retirementMonthly', label: 'Retirement contributions / mo', type: 'number', hint: 'Including employer money' }, { key: 'liquid', label: 'Liquid investments today', type: 'number' }, { key: 'liquidMonthly', label: 'Liquid investing / mo', type: 'number' }, { key: 'cash', label: 'Cash and other assets today', type: 'number' }, { key: 'returnPct', label: 'Investment return % / yr', type: 'number' }, { key: 'appreciationPct', label: 'Home appreciation % / yr', type: 'number' }, { key: 'years', label: 'Years to show', type: 'number' }]} />
             <p className="text-xs text-muted-foreground mt-2">Your $4 million by age 85 retirement target is tracked in the <Link className="underline" to="/planning/investments">Investment Plan</Link>, which includes spouse, Social Security and pension figures this simple illustration leaves out.</p>
           </Section>
@@ -325,7 +331,7 @@ export default function RealEstate() {
 }
 
 function Empty() { return <p className="text-sm text-muted-foreground">Add a property with its mortgage details on the <Link className="underline" to="/real-estate/overview">Properties</Link> tab first.</p>; }
-function PlanPicker({ plans, value, onChange }: { plans: PlanDef[]; value: string; onChange: (v: string) => void }) {
+function PlanPicker({ plans, value, onChange }: { plans: { key: string; label: string }[]; value: string; onChange: (v: string) => void }) {
   return (<label className="flex items-center gap-2 text-xs text-muted-foreground">Payoff plan<select aria-label="Payoff plan" className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground" value={value} onChange={(ev) => onChange(ev.target.value)}>{plans.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}</select></label>);
 }
 function PlanEditor({ plan, onChange }: { plan: PlanDef; onChange: (p: PlanDef) => void }) {
