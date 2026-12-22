@@ -34,3 +34,6 @@
 - [x] Financial Freedom phase 2: Principal Timing, Opportunity Cost, Debt Optimizer, Plan Check (funding conflicts, affordability, stress tests)
 - [x] Financial Freedom phase 3: schedules and actual payments, Payment Calendar, Cash Flow Recovery, Equity Tracker, Household, exports, loan documents
 - [x] Financial Freedom phase 4: Financial Coach, Readiness Score, refinance/recast/HELOC analyzer, retirement and net-worth impact, review reminders
+
+- [x] Save and verify the approved alternating-refund Financial Freedom acceleration plan
+- [x] Link Real Estate to that plan while preserving all four existing plans

@@ -148,6 +148,9 @@ export default function RealEstate() {
         const chart = Array.from({ length: maxYears }, (_, i) => Object.fromEntries([['year', i + 1], ...plans.map((p) => [p.label, p.yearEnd[i]?.balance ?? 0])]));
         const term = n0(home.termYears) * 12;
         return (<div className="space-y-4">
+          <Section title="Financial Freedom acceleration plan" intro="Keep comparing the four plans below. Your separately saved Financial Freedom plan combines monthly, quarterly, refund and salary-raise contributions.">
+            <Button asChild variant="outline"><Link to="/financial-freedom/scenarios">View saved acceleration plan</Link></Button>
+          </Section>
           <Section title="Four ways to pay off the mortgage" intro={`Calculated from your loan, not fixed results. A "full payment" is your whole monthly payment of ${usd(h!.total, 2)}. Surplus comes from the ${monthLabel(month)} budget.`}>
             <div className="overflow-x-auto"><table className="text-xs w-full tabular-nums"><thead><tr><th className="p-1 text-left">Measure</th>{plans.map((p) => <th key={p.key} className="p-1 text-right">{p.label}</th>)}</tr></thead>
               <tbody>{rows.map(([l, f]) => <tr key={l} className="border-t border-border/30"><td className="p-1">{l}</td>{plans.map((p) => <td key={p.key} className="p-1 text-right">{f(p)}</td>)}</tr>)}</tbody></table></div>
