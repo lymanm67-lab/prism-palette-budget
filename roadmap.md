@@ -33,4 +33,4 @@
 - [x] Financial Freedom phase 1: loan calculator, Financial Discovery, Payment Strategies, Scenario Lab, dashboard, demonstration
 - [x] Financial Freedom phase 2: Principal Timing, Opportunity Cost, Debt Optimizer, Plan Check (funding conflicts, affordability, stress tests)
 - [x] Financial Freedom phase 3: schedules and actual payments, Payment Calendar, Cash Flow Recovery, Equity Tracker, Household, exports, loan documents
-- [ ] Financial Freedom phase 4: Financial Coach, Readiness Score, refinance/recast/HELOC analyzer, retirement and net-worth impact, reminders (waits on the user saying to build it)
+- [x] Financial Freedom phase 4: Financial Coach, Readiness Score, refinance/recast/HELOC analyzer, retirement and net-worth impact, review reminders

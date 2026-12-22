@@ -1,5 +1,5 @@
 // Financial Freedom Intelligence (Phase 4): Readiness Score with review reminders, Refinance / Recast / HELOC analyzer, Retirement & Net Worth impact and the Financial Coach.
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import { Badge } from '@/components/ui/badge';
@@ -157,7 +157,7 @@ export function WealthImpact(p: P4Props) {
   const same = x.plan.planned!.totalExtra <= 0;
   return (<div className="space-y-4">
     <Note>A conditional illustration, not a forecast. Both paths spend the same cash every month: on the standard schedule the plan's extra payments are invested instead, and on either path the regular payment is invested once that loan is gone. Extra payments are not assumed to continue after payoff.{p.pending ? ' Your home is Pending Closing and stays out of your actual net worth until closing is confirmed.' : ''}</Note>
-    <Section title="Assumptions" intro={p.demo ? 'Example figures.' : 'Starting balances and contributions come from the Projections tab in Real Estate & Home Equity. Change the rates here to test them.'} action={!p.demo && <Button asChild size="sm" variant="outline"><Link to="/real-estate/projections">Edit starting balances</Link></Button>}>
+    <Section title="Assumptions" intro={p.demo ? 'Example figures.' : 'Starting balances and contributions come from the Net Worth tab in Real Estate & Home Equity. Change the rates here to test them.'} action={!p.demo && <Button asChild size="sm" variant="outline"><Link to="/real-estate/networth">Edit starting balances</Link></Button>}>
       <ObjFields fields={[{ key: 'returnPct', label: 'Investment return % a year', type: 'number', hint: `Blank uses ${n0(x.proj.returnPct)}%` }, { key: 'appreciationPct', label: 'Home value change % a year', type: 'number', hint: `Blank uses ${n0(x.proj.appreciationPct)}%` }, { key: 'retireAge', label: 'Retirement age', type: 'number', hint: x.birth ? undefined : 'Needs a birth date on record to place it on the timeline' }, { key: 'years', label: 'Years to project', type: 'number', hint: 'Blank uses 30' }]} value={intel.wealth ?? {}} onChange={set} />
       <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><Kpi label="Plan followed" value={x.plan.chosen.label} sub={`Payoff ${monthLabel(x.plan.planned!.payoffMonth)}`} /><Kpi label="Retirement and savings today" value={usd(n0(x.proj.retirement) + n0(x.proj.liquid))} sub={`Adding ${usd(n0(x.proj.retirementMonthly) + n0(x.proj.liquidMonthly))} a month`} /><Kpi label="Home value used" value={usd(x.value)} /><Kpi label={`Net worth difference in ${end.month.slice(0, 4)}`} value={`${end.difference >= 0 ? '+' : ''}${usd(end.difference)}`} sub={`Plan versus standard at ${x.returnPct}% return`} /></div>
       {same && <p className="mt-3 text-sm text-muted-foreground">The plan followed has no extra payments, so both paths are the same. Choose an official plan in <Link className="underline" to={{ pathname: '/financial-freedom/scenarios', search: p.search }}>Scenario Lab</Link>.</p>}
@@ -185,8 +185,13 @@ export function WealthImpact(p: P4Props) {
 interface Msg { role: 'user' | 'assistant'; content: string; used?: string[] }
 const QUESTIONS = ['What happens if I apply $5,000 toward my mortgage today?', 'How much extra principal is needed to pay off my mortgage in seven years?', 'Should I make my next quarterly payment now or wait?', 'What happens if I miss two quarterly payments?', 'What is the opportunity cost of a $10,000 home improvement?', 'Can I afford to add $100 a month in extra principal?', 'How does my retirement picture change if I pay off the mortgage early?', 'How much cash flow is freed when my other loans end?'];
 const TOOL_LABEL: Record<string, string> = { extra_payment: 'Extra payment calculator', payoff_target: 'Payoff target calculator', compare_timing: 'Principal timing', missed_extra_payments: 'Missed payment test', opportunity_cost: 'Opportunity cost', afford_monthly_extra: 'Affordability check', retirement_impact: 'Retirement impact' };
+// The conversation lives in memory outside the component, so a reload of the page's records while the coach is answering cannot drop it. It is never saved.
+let chat: { mode: string; messages: Msg[]; busy: boolean } = { mode: '', messages: [], busy: false }; const chatListeners = new Set<() => void>();
+const setChat = (patch: Partial<typeof chat>) => { chat = { ...chat, ...patch }; chatListeners.forEach((l) => l()); };
+const subscribeChat = (l: () => void) => { chatListeners.add(l); return () => { chatListeners.delete(l); }; };
 export function FinancialCoach(p: P4Props) {
-  const x = useIntel(p); const { loan, ctx, re, demo, prof } = p; const [messages, setMessages] = useState<Msg[]>([]); const [text, setText] = useState(''); const [busy, setBusy] = useState(false); const running = useRef(false);
+  const x = useIntel(p); const { loan, ctx, re, demo, prof } = p; const [text, setText] = useState(''); const state = useSyncExternalStore(subscribeChat, () => chat);
+  const mode = demo ? 'demo' : 'own'; const messages = state.mode === mode ? state.messages : []; const busy = state.busy; const setMessages = (m: Msg[]) => setChat({ mode, messages: m });
   const facts = useMemo(() => {
     if (!loan || !x) return null; const g = demo ? {} : prof.goals ?? {}; const base = x.plan.original!; const planned = x.plan.planned!;
     const recovery = recoveryPlan(x.debts.map((d) => ({ id: d.id, label: d.label, payment: n0(d.payment), ended: false, endMonth: d.expectedEnd ? d.expectedEnd.slice(0, 7) : null })), {}, x.from, 12);
@@ -212,7 +217,7 @@ export function FinancialCoach(p: P4Props) {
   if (!loan || !x || !facts) return <>{p.noLoan}</>;
   const call = async (body: Record<string, unknown>) => { const { data, error } = await supabase.functions.invoke('financial-freedom-coach', { body }); if (error) { let msg = 'The coach could not answer just now.'; try { const j = await (error as any).context?.json?.(); if (typeof j?.error === 'string') msg = j.error; } catch { /* keep default */ } throw new Error(msg); } return data as { text: string; calls: { name: string; args: Record<string, unknown> }[] }; };
   const ask = async (q: string) => {
-    const question = q.trim(); if (!question || running.current) return; running.current = true; setBusy(true); setText('');
+    const question = q.trim(); if (!question || chat.busy) return; setChat({ busy: true }); setText('');
     const history = [...messages, { role: 'user' as const, content: question }]; setMessages(history);
     try {
       const payload = { messages: history.map((m) => ({ role: m.role, content: m.content })), facts: JSON.stringify(facts) };
@@ -224,7 +229,7 @@ export function FinancialCoach(p: P4Props) {
       }
       setMessages([...history, { role: 'assistant', content: out.text?.trim() || 'I could not work that out from the figures on record.', used }]);
     } catch (e) { setMessages(messages); setText(question); toast.error(e instanceof Error ? e.message : 'The coach could not answer just now.'); }
-    finally { running.current = false; setBusy(false); }
+    finally { setChat({ busy: false }); }
   };
   return (<div className="space-y-4">
     <Note>The coach explains your saved figures and the results of this page's calculators. It cannot move money, make payments or change your records, and its answers are education, not professional advice. Questions are sent to an AI service together with the Financial Freedom figures shown on these tabs.</Note>
