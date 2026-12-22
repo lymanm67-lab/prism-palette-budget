@@ -43,6 +43,7 @@ const About = lazy(() => import("@/pages/About"));
 const HomeBuyingChecklist = lazy(() => import("@/pages/HomeBuyingChecklist"));
 const HomePurchase = lazy(() => import("@/pages/HomePurchase"));
 const RealEstate = lazy(() => import("@/pages/RealEstate"));
+const FinancialFreedom = lazy(() => import("@/pages/FinancialFreedom"));
 const CashFlow = lazy(() => import("@/pages/CashFlow"));
 const Investments = lazy(() => import("@/pages/Investments"));
 const SubscriptionsHub = lazy(() => import("@/pages/SubscriptionsHub"));
@@ -261,6 +262,7 @@ const App = () => (
               <Route path="/home-buying" element={<Suspense fallback={<PageLoader />}><HomeBuyingChecklist /></Suspense>} />
               <Route path="/home-purchase/:section?" element={<Suspense fallback={<PageLoader />}><HomePurchase /></Suspense>} />
               <Route path="/real-estate/:tab?" element={<Suspense fallback={<PageLoader />}><RealEstate /></Suspense>} />
+              <Route path="/financial-freedom/:section?" element={<Suspense fallback={<PageLoader />}><FinancialFreedom /></Suspense>} />
               <Route path="/settings" element={<Suspense fallback={<PageLoader />}><Settings /></Suspense>} />
               <Route path="/settings/auto-split-rules" element={<Suspense fallback={<PageLoader />}><AutoSplitRules /></Suspense>} />
               <Route path="/tax-assistant" element={<Suspense fallback={<PageLoader />}><TaxAssistant /></Suspense>} />
