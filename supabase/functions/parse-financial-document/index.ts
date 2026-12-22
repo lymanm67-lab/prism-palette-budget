@@ -7,7 +7,7 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
 };
 
-type DocType = "paystub" | "bank" | "debt" | "credit";
+type DocType = "paystub" | "bank" | "debt" | "credit" | "loan";
 
 const PROMPTS: Record<DocType, string> = {
   paystub:
@@ -16,6 +16,8 @@ const PROMPTS: Record<DocType, string> = {
     "This is a bank statement. Estimate the customer's average MONTHLY expenses (total debits/withdrawals minus any transfers between own accounts, divided by number of months shown). Return JSON: {\"monthly_expenses\": number, \"monthly_deposits\": number, \"period_months\": number, \"ending_balance\": number|null, \"notes\": string}.",
   debt:
     "This is a debt schedule / loan or credit card statement. Sum all MINIMUM MONTHLY PAYMENTS across non-mortgage debts (credit cards, personal loans, auto, student). Return JSON: {\"total_monthly_debt_payments\": number, \"total_balances\": number, \"accounts\": [{\"name\": string, \"balance\": number, \"min_payment\": number, \"apr\": number|null}], \"notes\": string}.",
+  loan:
+    "This is a mortgage or loan document: a mortgage statement, Loan Estimate, Closing Disclosure, loan statement, amortization schedule, refinance proposal or tax refund notice. Extract only what the document shows and use null for anything it does not show; never estimate. Return JSON: {\"document_type\": string, \"lender\": string|null, \"statement_date\": string|null, \"loan_amount\": number|null, \"principal_balance\": number|null, \"interest_rate_pct\": number|null, \"term_months\": number|null, \"monthly_principal_and_interest\": number|null, \"escrow_monthly\": number|null, \"first_payment_date\": string|null, \"refund_amount\": number|null, \"tax_year\": number|null, \"notes\": string}. Dates as YYYY-MM-DD. monthly_principal_and_interest excludes escrow, taxes and insurance. Numbers only, no currency symbols.",
   credit:
     "This is a credit report. Extract the primary FICO or VantageScore, bureau if known, revolving utilization %, count of late payments in last 24 months, and any collections/charge-offs. Return JSON: {\"credit_score\": number, \"score_type\": string, \"bureau\": string|null, \"utilization_pct\": number|null, \"lates_24mo\": number, \"derogatories\": number, \"notes\": string}.",
 };

@@ -19,9 +19,13 @@ import {
   type Loan, type Strategy, type StrategyKind, type Scenario, type ScenarioRole, type DiscoveryProfile, type IncomeContext, type FillMode,
 } from '@/lib/financialFreedom/engine';
 import { detectConflicts } from '@/lib/financialFreedom/optimize';
+import { Schedules, PaymentCalendar, CashFlowRecovery, EquityTracker, HouseholdPlanning, LoanDocuments, EMPTY_TRACKING, type Tracking, type P3Props } from '@/components/financial-freedom/Phase3';
+import { useAuth } from '@/contexts/AuthContext';
 import { PrincipalTiming, OpportunityCost, DebtOptimizer, PlanCheck, conflictInput, EMPTY_PLANNING, type Planning, type P2Props } from '@/components/financial-freedom/Phase2';
 
-const TABS: [string, string][] = [['dashboard', 'Dashboard'], ['discovery', 'Financial Discovery'], ['strategies', 'Payment Strategies'], ['scenarios', 'Scenario Lab'], ['timing', 'Principal Timing'], ['opportunity', 'Opportunity Cost'], ['debts', 'Debt Optimizer'], ['check', 'Plan Check']];
+const TABS: [string, string][] = [['dashboard', 'Dashboard'], ['discovery', 'Financial Discovery'], ['strategies', 'Payment Strategies'], ['scenarios', 'Scenario Lab'], ['timing', 'Principal Timing'], ['opportunity', 'Opportunity Cost'], ['debts', 'Debt Optimizer'], ['check', 'Plan Check'],
+  ['schedules', 'Schedules & Payments'], ['calendar', 'Payment Calendar'], ['recovery', 'Cash Flow Recovery'], ['equity', 'Equity Tracker'], ['household', 'Household'], ['documents', 'Loan Documents']];
+const GROUPS: [string, string[]][] = [['Plan', ['dashboard', 'discovery', 'strategies', 'scenarios']], ['Optimize', ['timing', 'opportunity', 'debts', 'check']], ['Track', ['schedules', 'calendar', 'recovery', 'equity', 'household', 'documents']]];
 const n0 = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 const k = (v: number) => `$${Math.round(v / 1000)}k`;
 const selectCls = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm';
@@ -80,10 +84,12 @@ export default function FinancialFreedom() {
   const stratSheet = useHpcSheet<Strategy[]>('freedomStrategies', []); const scenSheet = useHpcSheet<Scenario[]>('freedomScenarios', []);
   const planSheet = useHpcSheet<Planning>('freedomPlanning', EMPTY_PLANNING); const [demoPlan, setDemoPlan] = useState<Planning>(EMPTY_PLANNING);
   const planning: Planning = { ...EMPTY_PLANNING, ...(demo ? demoPlan : planSheet.value) }; const setPlanning = (fn: (p: Planning) => Planning) => (demo ? setDemoPlan : planSheet.setValue)((p) => fn({ ...EMPTY_PLANNING, ...p }));
+  const { user } = useAuth(); const trackSheet = useHpcSheet<Tracking>('freedomTracking', EMPTY_TRACKING); const [demoTrack, setDemoTrack] = useState<Tracking>(EMPTY_TRACKING);
+  const tracking: Tracking = { ...EMPTY_TRACKING, ...(demo ? demoTrack : trackSheet.value) }; const setTracking = (fn: (t: Tracking) => Tracking) => (demo ? setDemoTrack : trackSheet.setValue)((t) => fn({ ...EMPTY_TRACKING, ...t }));
   const [demoStrats, setDemoStrats] = useState<Strategy[]>(DEMO.strategies); const [demoScens, setDemoScens] = useState<Scenario[]>(DEMO.scenarios);
   const strategies = demo ? demoStrats : stratSheet.value ?? []; const setStrategies = demo ? setDemoStrats : stratSheet.setValue;
   const scenarios = demo ? demoScens : scenSheet.value ?? []; const setScenarios = demo ? setDemoScens : scenSheet.setValue;
-  const loading = reSheet.loading || profSheet.loading || stratSheet.loading || scenSheet.loading || planSheet.loading;
+  const loading = reSheet.loading || profSheet.loading || stratSheet.loading || scenSheet.loading || planSheet.loading || trackSheet.loading;
 
   const prop = re.properties.find((p) => p.status !== 'Archived' && n0(p.originalBalance) > 0) ?? null;
   const mortgageLabel = demo ? 'Mortgage' : prop?.name || 'Mortgage';
@@ -105,6 +111,7 @@ export default function FinancialFreedom() {
   const noLoan = (<Section title="No mortgage on record yet"><p className="text-sm text-muted-foreground">Add your home and its loan in <Link className="underline" to="/real-estate/overview">Real Estate &amp; Home Equity</Link> and it will appear here. Or <button type="button" className="underline" onClick={() => setParam('demo', '1')}>open the demonstration</button> to see how the tools work.</p></Section>);
 
   const p2: P2Props = { demo, loan, mortgageLabel, pending: !demo && prop?.status === 'Pending Closing', strategies, mortgageStrategies, setStrategies: setStrategies as P2Props['setStrategies'], ctx, results, re, prof, plan: planning, setPlan: setPlanning, noLoan, search: params.toString() };
+  const p3: P3Props = { ...p2, tracking, setTracking, prop: demo ? null : prop, setRe: (fn) => reSheet.setValue((r) => fn({ ...EMPTY_STATE, ...r })), setProf: (fn) => profSheet.setValue((q) => fn({ ...EMPTY_PROFILE, ...q })), user: user?.email ?? 'Household member' };
   const conflicts = useMemo(() => detectConflicts(conflictInput(p2)).conflicts, [loan, strategies, JSON.stringify(ctx), profSheet.value, reSheet.value, demo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const body = (() => {
@@ -292,6 +299,12 @@ export default function FinancialFreedom() {
       case 'opportunity': return <OpportunityCost {...p2} />;
       case 'debts': return <DebtOptimizer {...p2} />;
       case 'check': return <PlanCheck {...p2} />;
+      case 'schedules': return <Schedules {...p3} />;
+      case 'calendar': return <PaymentCalendar {...p3} />;
+      case 'recovery': return <CashFlowRecovery {...p3} />;
+      case 'equity': return <EquityTracker {...p3} />;
+      case 'household': return <HouseholdPlanning {...p3} />;
+      case 'documents': return <LoanDocuments {...p3} />;
       default: return null;
     }
   })();
@@ -303,8 +316,9 @@ export default function FinancialFreedom() {
         <Button size="sm" variant={demo ? 'default' : 'outline'} onClick={() => setParam('demo', demo ? null : '1')}>{demo ? 'Leave demonstration' : 'View demonstration'}</Button>
       </div>
       {demo && <p className="rounded-md border border-prism-teal/40 bg-prism-teal/10 px-3 py-2 text-sm"><strong>{DEMO.name}.</strong> Example inputs only — every result is calculated live, and changes you make here are not saved or mixed with your own records.</p>}
-      <nav aria-label="Financial Freedom sections" className="flex gap-1 overflow-x-auto border-b border-border/50">
-        {TABS.map(([key, label]) => <Link key={key} to={{ pathname: `/financial-freedom/${key}`, search: demo ? '?demo=1' : '' }} aria-current={tab === key ? 'page' : undefined} className={`shrink-0 px-3 py-2 text-sm border-b-2 -mb-px ${tab === key ? 'border-primary text-foreground font-medium' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>{label}</Link>)}
+      <nav aria-label="Financial Freedom sections" className="space-y-1 border-b border-border/50 pb-1">
+        {GROUPS.map(([group, keys]) => <div key={group} className="flex items-center gap-1 overflow-x-auto"><span className="w-16 shrink-0 text-[10px] uppercase tracking-wide text-muted-foreground">{group}</span>
+          {TABS.filter(([key]) => keys.includes(key)).map(([key, label]) => <Link key={key} to={{ pathname: `/financial-freedom/${key}`, search: demo ? '?demo=1' : '' }} aria-current={tab === key ? 'page' : undefined} className={`shrink-0 rounded-md px-2.5 py-1.5 text-sm ${tab === key ? 'bg-primary/10 text-foreground font-medium' : 'text-muted-foreground hover:text-foreground'}`}>{label}</Link>)}</div>)}
       </nav>
       {body}
     </div>
