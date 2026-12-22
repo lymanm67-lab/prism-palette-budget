@@ -38,7 +38,7 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 const dateLabel = (d?: string) => (d ? new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '');
 const yearsText = (months: number) => `${Math.floor(months / 12)} yr ${months % 12} mo`;
 const PAY_TYPES: Record<string, PaymentKind> = { 'Regular payment': 'REGULAR', 'Extra principal': 'EXTRA', 'Missed payment': 'MISSED' };
-const toPayments = (t: Tracking): ActualPayment[] => (t.payments ?? []).map((p) => ({ ...p, kind: PAY_TYPES[p.type ?? ''] ?? null }));
+export const toPayments = (t: Tracking): ActualPayment[] => (t.payments ?? []).map((p) => ({ ...p, kind: PAY_TYPES[p.type ?? ''] ?? null }));
 function Fld({ label, hint, children }: { label: string; hint?: string; children: (id: string) => React.ReactNode }) {
   const id = useId();
   return <div><Label htmlFor={id} className="text-xs">{label}</Label>{children(id)}{hint && <p className="text-[10px] text-muted-foreground mt-0.5">{hint}</p>}</div>;
@@ -53,7 +53,7 @@ function Exports({ onExport }: { onExport: (f: ExportFormat) => Promise<void> | 
 }
 
 /** The plan every Phase 3 tool follows: the Official scenario when one is chosen, otherwise all active strategies, with calendar changes applied. */
-function usePlan(p: P3Props) {
+export function usePlan(p: P3Props) {
   const { loan, tracking, mortgageStrategies, results, ctx, mortgageLabel } = p;
   return useMemo(() => {
     const live = results.filter((r) => !r.scenario.archived); const choices = [{ key: 'active', label: 'All active payment strategies', strategies: mortgageStrategies }, ...live.map((r) => { const picked = mortgageStrategies.filter((s) => r.scenario.strategyIds.includes(s.id));
