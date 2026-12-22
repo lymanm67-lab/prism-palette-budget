@@ -1,4 +1,4 @@
-// Financial Freedom Intelligence (Phase 1): dashboard, Financial Discovery, payment strategies and Scenario Lab.
+// Financial Freedom Intelligence: dashboard, Financial Discovery, payment strategies, Scenario Lab (Phase 1) and the Phase 2 optimization tools.
 import { useId, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
@@ -18,8 +18,10 @@ import {
   DEMO, EMPTY_PROFILE, DISCOVERY_STEPS, KIND_LABEL, STRATEGY_STATUSES, SCENARIO_TEMPLATES, MAX_COMPARE,
   type Loan, type Strategy, type StrategyKind, type Scenario, type ScenarioRole, type DiscoveryProfile, type IncomeContext, type FillMode,
 } from '@/lib/financialFreedom/engine';
+import { detectConflicts } from '@/lib/financialFreedom/optimize';
+import { PrincipalTiming, OpportunityCost, DebtOptimizer, PlanCheck, conflictInput, EMPTY_PLANNING, type Planning, type P2Props } from '@/components/financial-freedom/Phase2';
 
-const TABS: [string, string][] = [['dashboard', 'Dashboard'], ['discovery', 'Financial Discovery'], ['strategies', 'Payment Strategies'], ['scenarios', 'Scenario Lab']];
+const TABS: [string, string][] = [['dashboard', 'Dashboard'], ['discovery', 'Financial Discovery'], ['strategies', 'Payment Strategies'], ['scenarios', 'Scenario Lab'], ['timing', 'Principal Timing'], ['opportunity', 'Opportunity Cost'], ['debts', 'Debt Optimizer'], ['check', 'Plan Check']];
 const n0 = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 const k = (v: number) => `$${Math.round(v / 1000)}k`;
 const selectCls = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm';
@@ -76,10 +78,12 @@ export default function FinancialFreedom() {
   const reSheet = useHpcSheet<REState>('realEstate', EMPTY_STATE); const re: REState = { ...EMPTY_STATE, ...reSheet.value };
   const profSheet = useHpcSheet<DiscoveryProfile>('freedomProfile', EMPTY_PROFILE); const prof: DiscoveryProfile = { ...EMPTY_PROFILE, ...profSheet.value };
   const stratSheet = useHpcSheet<Strategy[]>('freedomStrategies', []); const scenSheet = useHpcSheet<Scenario[]>('freedomScenarios', []);
+  const planSheet = useHpcSheet<Planning>('freedomPlanning', EMPTY_PLANNING); const [demoPlan, setDemoPlan] = useState<Planning>(EMPTY_PLANNING);
+  const planning: Planning = { ...EMPTY_PLANNING, ...(demo ? demoPlan : planSheet.value) }; const setPlanning = (fn: (p: Planning) => Planning) => (demo ? setDemoPlan : planSheet.setValue)((p) => fn({ ...EMPTY_PLANNING, ...p }));
   const [demoStrats, setDemoStrats] = useState<Strategy[]>(DEMO.strategies); const [demoScens, setDemoScens] = useState<Scenario[]>(DEMO.scenarios);
   const strategies = demo ? demoStrats : stratSheet.value ?? []; const setStrategies = demo ? setDemoStrats : stratSheet.setValue;
   const scenarios = demo ? demoScens : scenSheet.value ?? []; const setScenarios = demo ? setDemoScens : scenSheet.setValue;
-  const loading = reSheet.loading || profSheet.loading || stratSheet.loading || scenSheet.loading;
+  const loading = reSheet.loading || profSheet.loading || stratSheet.loading || scenSheet.loading || planSheet.loading;
 
   const prop = re.properties.find((p) => p.status !== 'Archived' && n0(p.originalBalance) > 0) ?? null;
   const mortgageLabel = demo ? 'Mortgage' : prop?.name || 'Mortgage';
@@ -100,6 +104,9 @@ export default function FinancialFreedom() {
 
   const noLoan = (<Section title="No mortgage on record yet"><p className="text-sm text-muted-foreground">Add your home and its loan in <Link className="underline" to="/real-estate/overview">Real Estate &amp; Home Equity</Link> and it will appear here. Or <button type="button" className="underline" onClick={() => setParam('demo', '1')}>open the demonstration</button> to see how the tools work.</p></Section>);
 
+  const p2: P2Props = { demo, loan, mortgageLabel, pending: !demo && prop?.status === 'Pending Closing', strategies, mortgageStrategies, setStrategies: setStrategies as P2Props['setStrategies'], ctx, results, re, prof, plan: planning, setPlan: setPlanning, noLoan, search: params.toString() };
+  const conflicts = useMemo(() => detectConflicts(conflictInput(p2)).conflicts, [loan, strategies, JSON.stringify(ctx), profSheet.value, reSheet.value, demo]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const body = (() => {
     if (loading) return <p className="text-sm text-muted-foreground">Loading your records…</p>;
     switch (tab) {
@@ -118,7 +125,7 @@ export default function FinancialFreedom() {
             <Kpi label="Projected payoff" value={monthLabel(main.payoffMonth)} sub={official ? `Official plan: ${official.scenario.name}` : 'Standard schedule — no official plan chosen'} />
             <Kpi label="Projected interest savings" value={usd(official?.interestSaved ?? 0)} sub={official ? `${yearsText(official.monthsSaved)} sooner` : 'Choose an official plan in Scenario Lab'} />
           </div>
-          {dupes.length > 0 && <p className="flex items-start gap-2 rounded-md border border-prism-amber/40 bg-prism-amber/10 px-3 py-2 text-sm"><AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" /><span>{dupes.length} payment {dupes.length === 1 ? 'strategy looks' : 'strategies look'} entered twice and {dupes.length === 1 ? 'is' : 'are'} counted once. <Link className="underline" to={{ pathname: '/financial-freedom/strategies', search: params.toString() }}>Review</Link></span></p>}
+          {conflicts.length > 0 && <p className="flex items-start gap-2 rounded-md border border-prism-amber/40 bg-prism-amber/10 px-3 py-2 text-sm"><AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" /><span>The funding check found {conflicts.length} {conflicts.length === 1 ? 'item' : 'items'} to review before relying on these projections. <Link className="underline" to={{ pathname: '/financial-freedom/check', search: params.toString() }}>Open Plan Check</Link></span></p>}
           {!demo && <Section title="Financial Discovery" intro="Your answers set the income, raise and surplus figures used in every projection." action={<Button asChild size="sm" variant="outline"><Link to="/financial-freedom/discovery">{progress.done === progress.total ? 'Review answers' : progress.done ? 'Continue' : 'Start'}</Link></Button>}>
             <div className="flex items-center gap-3"><Progress value={progress.pct} className="h-2" aria-label="Discovery progress" /><span className="text-xs text-muted-foreground shrink-0">{progress.done} of {progress.total} steps</span></div></Section>}
           <Section title="Mortgage payoff comparison" intro={shown.length ? 'Remaining balance at each year end for the standard schedule and your chosen plans.' : 'Standard schedule. Mark scenarios as Official, Stretch or Contingency in Scenario Lab to compare them here.'}>
@@ -281,6 +288,10 @@ export default function FinancialFreedom() {
           </div>); })}
         </div>);
       }
+      case 'timing': return <PrincipalTiming {...p2} />;
+      case 'opportunity': return <OpportunityCost {...p2} />;
+      case 'debts': return <DebtOptimizer {...p2} />;
+      case 'check': return <PlanCheck {...p2} />;
       default: return null;
     }
   })();

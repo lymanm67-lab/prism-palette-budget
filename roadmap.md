@@ -30,3 +30,7 @@
 - [x] Real Estate & Home Equity phase 1: home record (pending closing), Mortgage Freedom, payoff plans, closing worksheet, homeownership budget, refinance/HELOC, home projects, projections, reminders
 - [x] Attach the uploaded photo of 489 Mineola Avenue to the home card
 - [ ] Real Estate phase 2: feed a confirmed closing into the main Net Worth, Debt Payoff, Budgets and Retirement pages, plus bell notifications for reminders (waits on closing on Jan 8, 2027 and on loan statements for the main debt records, per user)
+- [x] Financial Freedom phase 1: loan calculator, Financial Discovery, Payment Strategies, Scenario Lab, dashboard, demonstration
+- [x] Financial Freedom phase 2: Principal Timing, Opportunity Cost, Debt Optimizer, Plan Check (funding conflicts, affordability, stress tests)
+- [ ] Financial Freedom phase 3: actual vs projected schedules, Payment Calendar, Cash Flow Recovery, Equity Tracker, household notes, exports, loan documents (waits on the user saying to build it)
+- [ ] Financial Freedom phase 4: Financial Coach, Readiness Score, refinance/recast/HELOC analyzer, retirement and net-worth impact, reminders (after phase 3)
