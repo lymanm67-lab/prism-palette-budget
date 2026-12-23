@@ -25,12 +25,15 @@ import { Schedules, PaymentCalendar, CashFlowRecovery, EquityTracker, HouseholdP
 import { useAuth } from '@/contexts/AuthContext';
 import { ReadinessScore, RefinanceAnalyzer, WealthImpact, FinancialCoach, EMPTY_INTEL, type Intel, type P4Props } from '@/components/financial-freedom/Phase4';
 import { reviewSchedule } from '@/lib/financialFreedom/intelligence';
+import { FreedomOutlook, MilestoneTracker, ForgivenessTracker, FreedomTimeline, RedirectionScenarios, AfterMortgage, type MsProps } from '@/components/financial-freedom/Milestones';
+import { EMPTY_MILESTONES, demoMilestones, type MilestoneState } from '@/lib/financialFreedom/milestones';
 import { PrincipalTiming, OpportunityCost, DebtOptimizer, PlanCheck, conflictInput, EMPTY_PLANNING, type Planning, type P2Props } from '@/components/financial-freedom/Phase2';
 
 const TABS: [string, string][] = [['dashboard', 'Dashboard'], ['discovery', 'Financial Discovery'], ['strategies', 'Payment Strategies'], ['scenarios', 'Scenario Lab'], ['targets', 'Payoff Targets'], ['audit', 'Calculation Audit'], ['timing', 'Principal Timing'], ['opportunity', 'Opportunity Cost'], ['debts', 'Debt Optimizer'], ['check', 'Plan Check'],
   ['schedules', 'Schedules & Payments'], ['calendar', 'Payment Calendar'], ['recovery', 'Cash Flow Recovery'], ['equity', 'Equity Tracker'], ['household', 'Household'], ['documents', 'Loan Documents'],
-  ['readiness', 'Readiness Score'], ['refinance', 'Refinance & HELOC'], ['impact', 'Retirement & Net Worth'], ['coach', 'Financial Coach']];
-const GROUPS: [string, string[]][] = [['Plan', ['dashboard', 'discovery', 'strategies', 'scenarios', 'targets', 'audit']], ['Optimize', ['timing', 'opportunity', 'debts', 'check']], ['Track', ['schedules', 'calendar', 'recovery', 'equity', 'household', 'documents']], ['Decide', ['readiness', 'refinance', 'impact', 'coach']]];
+  ['readiness', 'Readiness Score'], ['refinance', 'Refinance & HELOC'], ['impact', 'Retirement & Net Worth'], ['coach', 'Financial Coach'],
+  ['outlook', 'Freedom Outlook'], ['milestones', 'Milestones'], ['forgiveness', 'Student Loan Forgiveness'], ['timeline', 'Freedom Timeline'], ['redirect', 'Redirection Scenarios'], ['after', 'After the Mortgage']];
+const GROUPS: [string, string[]][] = [['Plan', ['dashboard', 'discovery', 'strategies', 'scenarios', 'targets', 'audit']], ['Optimize', ['timing', 'opportunity', 'debts', 'check']], ['Track', ['schedules', 'calendar', 'recovery', 'equity', 'household', 'documents']], ['Decide', ['readiness', 'refinance', 'impact', 'coach']], ['Future', ['outlook', 'milestones', 'forgiveness', 'timeline', 'redirect', 'after']]];
 const n0 = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 const k = (v: number) => `$${Math.round(v / 1000)}k`;
 const selectCls = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm';
@@ -93,10 +96,12 @@ export default function FinancialFreedom() {
   const tracking: Tracking = { ...EMPTY_TRACKING, ...(demo ? demoTrack : trackSheet.value) }; const setTracking = (fn: (t: Tracking) => Tracking) => (demo ? setDemoTrack : trackSheet.setValue)((t) => fn({ ...EMPTY_TRACKING, ...t }));
   const intelSheet = useHpcSheet<Intel>('freedomIntel', EMPTY_INTEL); const [demoIntel, setDemoIntel] = useState<Intel>(EMPTY_INTEL);
   const intel: Intel = { ...EMPTY_INTEL, ...(demo ? demoIntel : intelSheet.value) }; const setIntel = (fn: (i: Intel) => Intel) => (demo ? setDemoIntel : intelSheet.setValue)((i) => fn({ ...EMPTY_INTEL, ...i }));
+  const msSheet = useHpcSheet<MilestoneState>('freedomMilestones', EMPTY_MILESTONES); const [demoMs, setDemoMs] = useState<MilestoneState>(demoMilestones);
+  const ms: MilestoneState = { ...EMPTY_MILESTONES, ...(demo ? demoMs : msSheet.value) }; const setMs = (fn: (m: MilestoneState) => MilestoneState) => (demo ? setDemoMs : msSheet.setValue)((m) => fn({ ...EMPTY_MILESTONES, ...m }));
   const [demoStrats, setDemoStrats] = useState<Strategy[]>(DEMO.strategies); const [demoScens, setDemoScens] = useState<Scenario[]>(DEMO.scenarios);
   const strategies = demo ? demoStrats : stratSheet.value ?? []; const setStrategies = demo ? setDemoStrats : stratSheet.setValue;
   const scenarios = demo ? demoScens : scenSheet.value ?? []; const setScenarios = demo ? setDemoScens : scenSheet.setValue;
-  const loading = reSheet.loading || profSheet.loading || stratSheet.loading || scenSheet.loading || planSheet.loading || trackSheet.loading || intelSheet.loading;
+  const loading = reSheet.loading || profSheet.loading || stratSheet.loading || scenSheet.loading || planSheet.loading || trackSheet.loading || intelSheet.loading || msSheet.loading;
 
   const inputs = useMemo(() => planInputs(re, prof), [reSheet.value, profSheet.value]); // eslint-disable-line react-hooks/exhaustive-deps
   const prop = inputs.prop; const recordSurplus = demo ? null : inputs.recordSurplus; const mortgageLabel = demo ? 'Mortgage' : inputs.mortgageLabel;
@@ -115,6 +120,7 @@ export default function FinancialFreedom() {
   const p2: P2Props = { demo, loan, mortgageLabel, pending: !demo && prop?.status === 'Pending Closing', strategies, mortgageStrategies, setStrategies: setStrategies as P2Props['setStrategies'], ctx, results, re, prof, plan: planning, setPlan: setPlanning, noLoan, search: params.toString() };
   const p3: P3Props = { ...p2, tracking, setTracking, prop: demo ? null : prop, setRe: (fn) => reSheet.setValue((r) => fn({ ...EMPTY_STATE, ...r })), setProf: (fn) => profSheet.setValue((q) => fn({ ...EMPTY_PROFILE, ...q })), user: user?.email ?? 'Household member' };
   const p4: P4Props = { ...p3, intel, setIntel };
+  const p5: MsProps = { ...p3, ms, setMs };
   const reviewsDue = loan ? reviewSchedule(intel.reviews ?? {}, new Date().toISOString().slice(0, 10), { off: intel.reviewsOff, loanRatePct: loan.ratePct, offeredRatePct: intel.refi?.refiRatePct ?? null }).filter((r) => r.isDue).length : 0;
   const conflicts = useMemo(() => detectConflicts(conflictInput(p2)).conflicts, [loan, strategies, JSON.stringify(ctx), profSheet.value, reSheet.value, demo]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -137,6 +143,7 @@ export default function FinancialFreedom() {
             <Kpi label="Projected interest savings" value={usd(official?.interestSaved ?? 0)} sub={official ? `${yearsText(official.monthsSaved)} sooner` : 'Choose an official plan in Scenario Lab'} />
           </div>
           {conflicts.length > 0 && <p className="flex items-start gap-2 rounded-md border border-prism-amber/40 bg-prism-amber/10 px-3 py-2 text-sm"><AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" /><span>The funding check found {conflicts.length} {conflicts.length === 1 ? 'item' : 'items'} to review before relying on these projections. <Link className="underline" to={{ pathname: '/financial-freedom/check', search: params.toString() }}>Open Plan Check</Link></span></p>}
+          {(ms.milestones ?? []).length > 0 && <p className="rounded-md border border-border/50 bg-muted/40 px-3 py-2 text-sm">{ms.milestones.length} future {ms.milestones.length === 1 ? 'milestone is' : 'milestones are'} being tracked. <Link className="underline" to={{ pathname: '/financial-freedom/outlook', search: params.toString() }}>Open Freedom Outlook</Link></p>}
           {reviewsDue > 0 && <p className="rounded-md border border-border/50 bg-muted/40 px-3 py-2 text-sm">{reviewsDue} review {reviewsDue === 1 ? 'reminder is' : 'reminders are'} due. <Link className="underline" to={{ pathname: '/financial-freedom/readiness', search: params.toString() }}>Open Readiness Score</Link></p>}
           {!demo && <Section title="Financial Discovery" intro="Your answers set the income, raise and surplus figures used in every projection." action={<Button asChild size="sm" variant="outline"><Link to="/financial-freedom/discovery">{progress.done === progress.total ? 'Review answers' : progress.done ? 'Continue' : 'Start'}</Link></Button>}>
             <div className="flex items-center gap-3"><Progress value={progress.pct} className="h-2" aria-label="Discovery progress" /><span className="text-xs text-muted-foreground shrink-0">{progress.done} of {progress.total} steps</span></div></Section>}
@@ -316,6 +323,12 @@ export default function FinancialFreedom() {
       case 'refinance': return <RefinanceAnalyzer {...p4} />;
       case 'impact': return <WealthImpact {...p4} />;
       case 'coach': return <FinancialCoach {...p4} />;
+      case 'outlook': return <FreedomOutlook {...p5} />;
+      case 'milestones': return <MilestoneTracker {...p5} />;
+      case 'forgiveness': return <ForgivenessTracker {...p5} />;
+      case 'timeline': return <FreedomTimeline {...p5} />;
+      case 'redirect': return <RedirectionScenarios {...p5} />;
+      case 'after': return <AfterMortgage {...p5} />;
       default: return null;
     }
   })();

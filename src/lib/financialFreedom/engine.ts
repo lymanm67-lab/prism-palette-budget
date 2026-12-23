@@ -80,9 +80,10 @@ export function countedStrategies(list: Strategy[]) {
 
 export type ProjRow = ScheduleRow;
 /** Month-by-month projection on the shared calculator, with each strategy's share of the extra principal tracked by source. */
-export function project(loan: Loan, strategies: Strategy[] = [], ctx: IncomeContext = {}, opts: { missed?: string[] } = {}) {
+export function project(loan: Loan, strategies: Strategy[] = [], ctx: IncomeContext = {}, opts: { missed?: string[]; /** Months in which no extra principal can be paid, such as a gap in income. */ paused?: (month: string) => boolean } = {}) {
   const { counted, duplicates } = countedStrategies(strategies); const bySource: Record<string, number> = {};
   const run = runSchedule({ ...loan, missed: opts.missed, extra: (_n, month, room) => {
+    if (opts.paused?.(month)) return 0;
     const parts = counted.map((s) => [s, Math.max(0, strategyAmount(s, month, ctx, loan.start))] as const).filter(([, a]) => a > 0);
     const asked = parts.reduce((t, [, a]) => t + a, 0); const scale = asked > 0 ? Math.min(room, asked) / asked : 0;
     for (const [s, a] of parts) { const k = s.source?.trim() || s.name?.trim() || KIND_LABEL[s.kind!]; bySource[k] = (bySource[k] ?? 0) + a * scale; }
