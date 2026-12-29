@@ -53,6 +53,6 @@
 - [x] Update Cash to Close with the supplied detailed quote; recalculate 24 days of interest at 6.6%, preserve credits and flag the unexplained fee difference; verify saved figures after reload
 - [x] Review all 26 Home Purchase tabs; load 489 Mineola contract, appraisal and Loan Estimate facts; compare ceilings before property tax
 - [x] Home Purchase: record $12,888 cash available for closing
-- [ ] Home Purchase: confirm whether the Bridgecrest $654/mo loan is still owed, then include it in debt-to-income
-- [ ] Home Purchase: decide whether daily home alerts should stop now that a home is under contract
+- [x] Home Purchase: record Bridgecrest as Lyman's son's loan (co-signer, affidavit Dec 28), kept out of debt-to-income
+- [x] Home Purchase: stop daily home alerts
 - [ ] Real Estate: homeownership budget still plans $1,933.96 for the mortgage; payment is $1,987.71 with the $228.75 insurance (awaiting go-ahead)
