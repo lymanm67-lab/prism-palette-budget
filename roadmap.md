@@ -44,3 +44,5 @@
 - [x] Correct BetrLink to 63% personal / 37% business, including November–May budgets and November/December payment splits
 - [x] Add the $233,000 Mineola home and $213,000 mortgage to Net Worth; record January 7 closing and the $700 paid FHA inspection/appraisal
 - [x] Classify and verify the $1,015 earnest-money transaction as a home-purchase escrow transfer, not spending
+- [x] Add the full Akron address to the existing home asset without duplicating its value or mortgage
+- [ ] Separate Amazon furniture from moving supplies (awaiting purchase dates/amounts or receipts)
