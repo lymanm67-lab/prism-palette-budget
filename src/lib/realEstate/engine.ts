@@ -70,7 +70,7 @@ export function netWorth(o: { assets: number; liabilities: number; properties: P
 }
 
 // ---- Closing ----
-export interface Closing { closingCosts?: number | null; prepaids?: number | null; escrowDeposit?: number | null; lenderCredit?: number | null; fromSavings?: number | null; retirementLoan?: number | null; financedMI?: number | null; confirmedOn?: string | null }
+export interface Closing { closingCosts?: number | null; prepaids?: number | null; escrowDeposit?: number | null; lenderCredit?: number | null; fromSavings?: number | null; retirementLoan?: number | null; financedMI?: number | null; /** Paid outside closing; informational so it is not charged again. */ fhaInspectionAppraisal?: number | null; confirmedOn?: string | null }
 /** Loan proceeds and seller credits are never income; earnest money is credited once, not deducted again. */
 export function closingSummary(p: Property, c: Closing) {
   const down = num(p.downPayment); const earnest = num(p.earnestMoney); const charges = cents(num(c.closingCosts) + num(c.prepaids) + num(c.escrowDeposit));

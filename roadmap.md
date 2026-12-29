@@ -29,7 +29,7 @@
 - [x] Add a stand-alone SwingEdge™ public page and feature it as a core PrismMoney™ ecosystem capability
 - [x] Real Estate & Home Equity phase 1: home record (pending closing), Mortgage Freedom, payoff plans, closing worksheet, homeownership budget, refinance/HELOC, home projects, projections, reminders
 - [x] Attach the uploaded photo of 489 Mineola Avenue to the home card
-- [ ] Real Estate phase 2: feed a confirmed closing into the main Net Worth, Debt Payoff, Budgets and Retirement pages, plus bell notifications for reminders (waits on closing on Jan 8, 2027 and on loan statements for the main debt records, per user)
+- [ ] Real Estate phase 2: after the January 7, 2027 closing is confirmed, sync Debt Payoff, Budgets and Retirement plus bell reminders without duplicating the home and mortgage accounts already added to Net Worth
 - [x] Financial Freedom phase 1: loan calculator, Financial Discovery, Payment Strategies, Scenario Lab, dashboard, demonstration
 - [x] Financial Freedom phase 2: Principal Timing, Opportunity Cost, Debt Optimizer, Plan Check (funding conflicts, affordability, stress tests)
 - [x] Financial Freedom phase 3: schedules and actual payments, Payment Calendar, Cash Flow Recovery, Equity Tracker, Household, exports, loan documents
@@ -41,3 +41,6 @@
 - [x] Financial Freedom: calculation audit, 5/7/10/15-year payoff targets, Real Estate on the shared calculator
 - [x] Real Estate overview mortgage countdown shows 11 yr 11 mo instead of the saved acceleration plan (about 7 years)
 - [x] Future Financial Milestones: tracker, cash redirection, student loan forgiveness, timeline, scenario comparison with sensitivity, after-the-mortgage, outlook dashboard and reminders
+- [x] Correct BetrLink to 63% personal / 37% business, including November–May budgets and November/December payment splits
+- [x] Add the $233,000 Mineola home and $213,000 mortgage to Net Worth; record January 7 closing and the $700 paid FHA inspection/appraisal
+- [ ] Classify the $1,015 earnest-money transaction as a home-purchase escrow transfer, not spending (awaiting user confirmation to change the transaction)

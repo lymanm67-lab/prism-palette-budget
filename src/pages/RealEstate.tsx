@@ -180,7 +180,7 @@ export default function RealEstate() {
         return (<div className="space-y-4">
           <Section title="Closing worksheet" intro="Enter the figures from your Closing Disclosure. Down payment, earnest money and seller-paid costs come from the property record.">
             <ObjFields value={closing} onChange={setC} fields={[
-              { key: 'closingCosts', label: 'Actual closing costs', type: 'number', hint: 'Lender, title and recording fees — an expense' }, { key: 'prepaids', label: 'Prepaid taxes and insurance', type: 'number', hint: 'Paid ahead — used up over time' }, { key: 'escrowDeposit', label: 'Initial escrow deposit', type: 'number', hint: 'Held for you — still your money' },
+              { key: 'closingCosts', label: 'Actual closing costs', type: 'number', hint: 'Lender, title and recording fees — an expense' }, { key: 'fhaInspectionAppraisal', label: 'FHA inspection / appraisal paid', type: 'number', hint: 'Already paid — recorded here so it is not charged again' }, { key: 'prepaids', label: 'Prepaid taxes and insurance', type: 'number', hint: 'Paid ahead — used up over time' }, { key: 'escrowDeposit', label: 'Initial escrow deposit', type: 'number', hint: 'Held for you — still your money' },
               { key: 'lenderCredit', label: 'Lender credits', type: 'number' }, { key: 'fromSavings', label: 'Cash transferred from savings', type: 'number' }, { key: 'retirementLoan', label: 'Retirement account loan proceeds', type: 'number', hint: 'Borrowed, so it adds a debt' }]} />
           </Section>
           <Section title="Before you confirm: what closing changes" intro="Loan proceeds and the seller contribution are not income. Earnest money already paid is credited once.">

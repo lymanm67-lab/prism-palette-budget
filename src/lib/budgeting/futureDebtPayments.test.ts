@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { futureDebtPayments, gitmeidFeePayment } from './futureDebtPayments';
+import { BETRLINK_BUSINESS_PCT, betrlinkSplit, futureDebtPayments, gitmeidFeePayment } from './futureDebtPayments';
 
 describe('confirmed Gitmeid fee schedule', () => {
   it('charges $375 through January 2027', () => {
@@ -33,6 +33,11 @@ describe('confirmed January–April debt payments', () => {
       expect(Math.round(((payments?.betrLinkPersonal || 0) + (payments?.betrLinkBusiness || 0)) * 100)).toBe(index === 0 ? 37500 : 57300);
     }
     expect(futureDebtPayments('2027-05-01')).toBeNull();
+  });
+  it('keeps the shared BetrLink split at 63% personal / 37% business', () => {
+    expect(BETRLINK_BUSINESS_PCT).toBe(37);
+    expect(betrlinkSplit(375)).toEqual({ personal: 236.25, business: 138.75 });
+    expect(betrlinkSplit(573)).toEqual({ personal: 360.99, business: 212.01 });
   });
   it('applies Loan 3004 extra payments ($878.77 Jan/Mar, $750 Feb) with March payoff', () => {
     expect(months.map(m => futureDebtPayments(m)?.vacation3004)).toEqual([1107.24, 978.47, 551.73, 0]);

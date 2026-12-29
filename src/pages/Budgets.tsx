@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { PaystubUploader } from '@/components/PaystubUploader';
 import { namedBudgetActualShares } from '@/lib/budgeting/budgetActual';
+import { BETRLINK_BUSINESS_PCT } from '@/lib/budgeting/futureDebtPayments';
 
 import { BillScanner } from '@/components/BillScanner';
 import { toast } from 'sonner';
@@ -661,7 +662,7 @@ const Budgets = () => {
 
   // Fixed percentage overrides for items like debt settlement where business portion is known
   const FIXED_BIZ_PCT: Record<string, { pct: number; label: string }> = {
-    'betrlink': { pct: 60, label: 'Debt Settlement (Biz portion)' },
+    'betrlink': { pct: BETRLINK_BUSINESS_PCT, label: 'Debt Settlement (Biz portion)' },
   };
 
   // businessOffsets: keyed by PERSONAL category id => { bizAmount, bizCategory, pct, bizCategoryId }

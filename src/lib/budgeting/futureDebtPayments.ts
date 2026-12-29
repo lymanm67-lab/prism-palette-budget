@@ -1,4 +1,12 @@
 /** Remaining Gitmeid/BetrLink fees only; enrolled creditor debts remain paid off. */
+export const BETRLINK_BUSINESS_PCT = 37;
+
+/** BetrLink fees are 63% personal / 37% business; cents always add back to the payment. */
+export function betrlinkSplit(amount: number) {
+  const business = Math.round(amount * BETRLINK_BUSINESS_PCT) / 100;
+  return { personal: Math.round((amount - business) * 100) / 100, business };
+}
+
 export function gitmeidFeePayment(month: string): number {
   const key = month.slice(0, 7);
   if (key <= '2027-01') return 375;
@@ -18,13 +26,13 @@ const LOAN_3004: Record<string, number> = {
 export function futureDebtPayments(month: string) {
   if (month < '2027-01-01' || month > '2027-04-01') return null;
   const fee = gitmeidFeePayment(month);
-  const personal = Math.round(fee * 100 * 0.63) / 100;
+  const split = betrlinkSplit(fee);
   return {
     vacation2306: 0,
     sister: 0,
     student: 390,
-    betrLinkPersonal: personal,
-    betrLinkBusiness: Math.round((fee - personal) * 100) / 100,
+    betrLinkPersonal: split.personal,
+    betrLinkBusiness: split.business,
     vacation3004: LOAN_3004[month] ?? 0,
   };
 }
