@@ -48,4 +48,5 @@
 - [x] Classify all Amazon transactions November 30–December 29, 2026 as Personal Home Furnishings per the supplied date range; retain refunds and earlier purchases unchanged
 
 - [x] Reconcile uploaded Amazon orders: eight moving-supply charges $269.90; four home-furnishing/setup charges $285.93; no duplicate transactions
-- [ ] Finish Amazon exceptions: await personal/business use for $20.27 sheet protectors; confirm personal-item categories for $4.52 hair ties and $1.06 Kindle; match $37.28 and $9.32 credits to original purchases
+- [x] Classify $20.27 Amazon sheet protectors as Business Office Supplies; keep $4.52 hair ties and $1.06 Kindle under Home Furnishings per confirmed choices
+- [ ] Match $37.28 and $9.32 Amazon credits to original purchases (awaiting refund details)
