@@ -52,7 +52,7 @@
 - [ ] Match $37.28 and $9.32 Amazon credits to original purchases (awaiting refund details)
 - [x] Update Cash to Close with the supplied detailed quote; recalculate 24 days of interest at 6.6%, preserve credits and flag the unexplained fee difference; verify saved figures after reload
 - [x] Review all 26 Home Purchase tabs; load 489 Mineola contract, appraisal and Loan Estimate facts; compare ceilings before property tax
-- [ ] Home Purchase: record cash available for closing (awaiting amount)
+- [x] Home Purchase: record $12,888 cash available for closing
 - [ ] Home Purchase: confirm whether the Bridgecrest $654/mo loan is still owed, then include it in debt-to-income
 - [ ] Home Purchase: decide whether daily home alerts should stop now that a home is under contract
 - [ ] Real Estate: homeownership budget still plans $1,933.96 for the mortgage; payment is $1,987.71 with the $228.75 insurance (awaiting go-ahead)
