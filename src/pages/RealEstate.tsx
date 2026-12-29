@@ -133,7 +133,7 @@ export default function RealEstate() {
             <ResponsiveContainer width="100%" height={240}><BarChart data={years}><CartesianGrid strokeOpacity={0.15} vertical={false} /><XAxis dataKey="year" tick={{ fontSize: 10 }} /><YAxis tick={{ fontSize: 10 }} tickFormatter={k} width={44} /><Tooltip formatter={(v: number) => usd(v)} /><Legend /><Bar dataKey="interest" name="Interest" stackId="a" fill={COLORS[2]} /><Bar dataKey="principal" name="Principal" stackId="a" fill={COLORS[1]} /><Bar dataKey="extra" name="Extra principal" stackId="a" fill={COLORS[3]} /></BarChart></ResponsiveContainer>
           </Section>
           <Section title="Traditional versus accelerated payoff">
-            <ResponsiveContainer width="100%" height={240}><LineChart data={trad.yearEnd.map((y, i) => ({ year: y.year, Traditional: y.balance, [plan.label]: plan.yearEnd[i]?.balance ?? 0 }))}><CartesianGrid strokeOpacity={0.15} vertical={false} /><XAxis dataKey="year" tick={{ fontSize: 10 }} /><YAxis tick={{ fontSize: 10 }} tickFormatter={k} width={44} /><Tooltip formatter={(v: number) => usd(v)} /><Legend /><Line dataKey="Traditional" stroke={COLORS[0]} dot={false} />{plan.key !== 'traditional' && <Line dataKey={plan.label} stroke={COLORS[1]} dot={false} />}</LineChart></ResponsiveContainer>
+            <ResponsiveContainer width="100%" height={240}><LineChart data={trad.yearEnd.map((y, i) => ({ year: y.year, Traditional: y.balance, [plan.key]: plan.yearEnd[i]?.balance ?? 0 }))}><CartesianGrid strokeOpacity={0.15} vertical={false} /><XAxis dataKey="year" tick={{ fontSize: 10 }} /><YAxis tick={{ fontSize: 10 }} tickFormatter={k} width={44} /><Tooltip formatter={(v: number) => usd(v)} /><Legend /><Line dataKey="Traditional" stroke={COLORS[0]} dot={false} />{plan.key !== 'traditional' && <Line isAnimationActive={false} dataKey={plan.key} name={planDisplayLabel(plan)} stroke={COLORS[1]} dot={false} />}</LineChart></ResponsiveContainer>
           </Section>
           <Section title="Amortization schedule" action={<Button variant="outline" size="sm" onClick={() => setAnnual((a) => !a)}>{annual ? 'Show monthly' : 'Show yearly'}</Button>}>
             <div className="max-h-96 overflow-auto"><table className="text-xs w-full tabular-nums"><thead className="sticky top-0 bg-card"><tr className="text-left text-muted-foreground"><th className="p-1">{annual ? 'Year' : 'Month'}</th><th className="p-1">Principal</th><th className="p-1">Interest</th><th className="p-1">Extra principal</th><th className="p-1">Balance</th></tr></thead>
@@ -151,18 +151,18 @@ export default function RealEstate() {
           ['Projected payoff', (p) => monthLabel(p.payoffMonth)], ['Years to payoff', (p) => (p.months / 12).toFixed(1)], ['Total interest', (p) => usd(p.totalInterest)], ['Interest saved', (p) => usd(p.interestSaved)], ['Age at payoff', (p) => (p.ageAtPayoff == null ? 'Not recorded' : String(p.ageAtPayoff))],
         ];
         const maxYears = Math.max(...plans.map((p) => p.yearEnd.length));
-        const chart = Array.from({ length: maxYears }, (_, i) => Object.fromEntries([['year', i + 1], ...plans.map((p) => [p.label, p.yearEnd[i]?.balance ?? 0])]));
+        const chart = Array.from({ length: maxYears }, (_, i) => Object.fromEntries([['year', i + 1], ...plans.map((p) => [p.key, p.yearEnd[i]?.balance ?? 0])]));
         const term = n0(home.termYears) * 12;
         return (<div className="space-y-4">
           <Section title="Financial Freedom acceleration plan" intro={official ? "Your Official Financial Freedom plan is the first column below and drives the countdown. It combines monthly, quarterly, refund and salary-raise contributions; the four plans after it are kept for comparison." : "Mark a scenario as Official in Financial Freedom and it will appear here and drive the countdown."}>
             <Button asChild variant="outline"><Link to="/financial-freedom/scenarios">View saved acceleration plan</Link></Button>
           </Section>
           <Section title="Compare ways to pay off the mortgage" intro={`Calculated from your loan, not fixed results. A "full payment" is your whole monthly payment of ${usd(h!.total, 2)}. Surplus comes from the ${monthLabel(month)} budget.`}>
-            <div className="overflow-x-auto"><table className="text-xs w-full tabular-nums"><thead><tr><th className="p-1 text-left">Measure</th>{plans.map((p) => <th key={p.key} className="p-1 text-right">{p.label}</th>)}</tr></thead>
+            <div className="overflow-x-auto"><table className="text-xs w-full tabular-nums"><thead><tr><th className="p-1 text-left">Measure</th>{plans.map((p) => <th key={p.key} className="p-1 text-right">{planDisplayLabel(p)}</th>)}</tr></thead>
               <tbody>{rows.map(([l, f]) => <tr key={l} className="border-t border-border/30"><td className="p-1">{l}</td>{plans.map((p) => <td key={p.key} className="p-1 text-right">{f(p)}</td>)}</tr>)}</tbody></table></div>
             {plans.some((p) => p.additionalIncomeRequired > 0) && <p className="mt-2 flex items-start gap-1 text-xs text-prism-amber"><AlertTriangle className="h-4 w-4 shrink-0" />Some plans need more than your current budget surplus. The gap is shown as additional income needed; nothing is assumed to be available.</p>}
           </Section>
-          <Section title="Remaining balance by year"><ResponsiveContainer width="100%" height={260}><LineChart data={chart}><CartesianGrid strokeOpacity={0.15} vertical={false} /><XAxis dataKey="year" tick={{ fontSize: 10 }} /><YAxis tick={{ fontSize: 10 }} tickFormatter={k} width={44} /><Tooltip formatter={(v: number) => usd(v)} /><Legend />{plans.map((p, i) => <Line key={p.key} dataKey={p.label} stroke={COLORS[i % COLORS.length]} dot={false} />)}</LineChart></ResponsiveContainer></Section>
+          <Section title="Remaining balance by year"><ResponsiveContainer width="100%" height={260}><LineChart data={chart}><CartesianGrid strokeOpacity={0.15} vertical={false} /><XAxis dataKey="year" tick={{ fontSize: 10 }} /><YAxis tick={{ fontSize: 10 }} tickFormatter={k} width={44} /><Tooltip formatter={(v: number) => usd(v)} /><Legend />{plans.map((p, i) => <Line isAnimationActive={false} key={p.key} dataKey={p.key} name={planDisplayLabel(p)} stroke={COLORS[i % COLORS.length]} dot={false} />)}</LineChart></ResponsiveContainer></Section>
           <Section title="Payoff targets" intro="Level extra principal needed, on top of the standard payment, to be mortgage-free by each target.">
             <TargetTable loan={{ balance: n0(home.originalBalance), ratePct: n0(home.rate), termMonths: term, start: (home.firstPaymentDate || thisMonth()).slice(0, 7) }} surplus={budget.surplus} />
           </Section>
@@ -331,8 +331,9 @@ export default function RealEstate() {
 }
 
 function Empty() { return <p className="text-sm text-muted-foreground">Add a property with its mortgage details on the <Link className="underline" to="/real-estate/overview">Properties</Link> tab first.</p>; }
+function planDisplayLabel(p: { key: string; label: string }) { return p.key === 'freedom' ? `Official — ${p.label}` : p.label; }
 function PlanPicker({ plans, value, onChange }: { plans: { key: string; label: string }[]; value: string; onChange: (v: string) => void }) {
-  return (<label className="flex items-center gap-2 text-xs text-muted-foreground">Payoff plan<select aria-label="Payoff plan" className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground" value={value} onChange={(ev) => onChange(ev.target.value)}>{plans.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}</select></label>);
+  return (<label className="flex items-center gap-2 text-xs text-muted-foreground">Payoff plan<select aria-label="Payoff plan" className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground" value={value} onChange={(ev) => onChange(ev.target.value)}>{plans.map((p) => <option key={p.key} value={p.key}>{planDisplayLabel(p)}</option>)}</select></label>);
 }
 function PlanEditor({ plan, onChange }: { plan: PlanDef; onChange: (p: PlanDef) => void }) {
   const setLump = (i: number, patch: Partial<PlanDef['lumps'][number]>) => onChange({ ...plan, lumps: plan.lumps.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
