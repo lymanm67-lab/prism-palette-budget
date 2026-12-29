@@ -1,7 +1,31 @@
 import { describe, it, expect } from 'vitest';
-import { calcMortgage, scoreProperty, evaluateGates, decide, maxOffer, cashToClose, compStats, maxAffordablePrice } from './engine';
+import { calcMortgage, scoreProperty, evaluateGates, decide, maxOffer, cashToClose, closingEstimate, compStats, maxAffordablePrice, type ClosingEstimate } from './engine';
 
 const fha = { downPct: 3.5, ratePct: 7, termYears: 30, upfrontMiPct: 1.75, annualMiPct: 0.55, monthlyInsurance: 125 };
+const quote: ClosingEstimate = {
+  loanAmount: 213000, ratePct: 6.6, prepaidDays: 24, quotedTotal: 19366, quotedListedTotal: 14970,
+  financedCosts: 3664, downPayment: 7595, deposit: 1000, fundsForBorrower: 0, sellerCredits: 9000, otherCredits: 3219, appraisalPaid: 700,
+  items: [1750, 495, 780, 700, 85, 3665, 260, 60, 40, 856, 300, 150, 196, 869, 1627, 1051, 407, 938, 741].map((amount, i) => ({ name: `Fee ${i}`, amount, group: 'A', interest: i === 15 })),
+};
+describe('provided closing estimate', () => {
+  it('uses 6.6% on $213,000 for 24 days without rounding daily interest first', () => {
+    expect(closingEstimate(quote).dailyInterest).toBe(38.52);
+    expect(closingEstimate(quote).prepaidInterest).toBe(924.36);
+  });
+  it('recalculates the quoted total and cash to close, crediting the deposit once', () => {
+    const result = closingEstimate(quote);
+    expect(result.total).toBe(19239.36);
+    expect(result.cash).toBe(9951.36);
+    // The quoted cash-to-close breakdown does not show a separate appraisal-paid deduction.
+    expect(closingEstimate({ ...quote, appraisalPaid: 0 }).cash).toBe(result.cash);
+  });
+  it('preserves the unitemized difference, leaves blanks unknown and responds to edited fees', () => {
+    expect(closingEstimate(quote).unexplained).toBe(4396);
+    const edited = { ...quote, items: [...quote.items, { name: 'Unknown lender credits', group: 'H', amount: null }, { name: 'Additional confirmed fee', group: 'H', amount: 100 }] };
+    expect(closingEstimate(edited).cash).toBe(10051.36);
+    expect(closingEstimate(edited).items.find(i => i.name === 'Unknown lender credits')?.amount).toBeNull();
+  });
+});
 
 describe('home purchase engine', () => {
   it('FHA $215k: 3.5% down, 1.75% UFMIP financed', () => {

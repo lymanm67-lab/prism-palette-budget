@@ -182,6 +182,26 @@ export function compStats(comps: { price: Num; sqft: Num; adjustment?: Num }[], 
 }
 
 // ---------- Cash to close ----------
+export interface ClosingEstimate {
+  loanAmount: number; ratePct: number; prepaidDays: number;
+  quotedTotal: number; quotedListedTotal: number;
+  financedCosts: number; downPayment: number; deposit: number; fundsForBorrower: number;
+  sellerCredits: number; otherCredits: number; appraisalPaid: number;
+  items: { name: string; group: string; amount: number | null; interest?: boolean }[];
+}
+// Keep the document's unexplained difference visible; never manufacture a fee to balance it.
+export function closingEstimate(e: ClosingEstimate) {
+  const dailyInterest = e.loanAmount * e.ratePct / 100 / 365;
+  const prepaidInterest = r2(dailyInterest * e.prepaidDays);
+  const items = e.items.map((item) => ({ ...item, amount: item.interest ? prepaidInterest : item.amount }));
+  const groups = Object.fromEntries('ABCDEFGH'.split('').map((g) => [g, r2(items.filter((i) => i.group === g).reduce((s, i) => s + (i.amount ?? 0), 0))]));
+  const listedTotal = r2(Object.values(groups).reduce((s, n) => s + n, 0));
+  const unexplained = r2(e.quotedTotal - e.quotedListedTotal);
+  const total = r2(listedTotal + unexplained);
+  const cash = r2(total - e.financedCosts + e.downPayment - e.deposit - e.fundsForBorrower - e.sellerCredits - e.otherCredits);
+  return { dailyInterest: r2(dailyInterest), prepaidInterest, items, groups, listedTotal, unexplained, total, cash };
+}
+
 export type CostTiming = 'before' | 'closing' | 'post' | 'reserve';
 export interface CostItem { name: string; estimated?: Num; quoted?: Num; actual?: Num; paid?: Num; timing: CostTiming; credit?: boolean; }
 export const costAmount = (c: CostItem): number => (known(c.actual) ? c.actual : known(c.quoted) ? c.quoted : known(c.estimated) ? c.estimated : 0);

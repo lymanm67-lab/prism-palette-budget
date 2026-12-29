@@ -50,3 +50,4 @@
 - [x] Reconcile uploaded Amazon orders: eight moving-supply charges $269.90; four home-furnishing/setup charges $285.93; no duplicate transactions
 - [x] Classify $20.27 Amazon sheet protectors as Business Office Supplies; keep $4.52 hair ties and $1.06 Kindle under Home Furnishings per confirmed choices
 - [ ] Match $37.28 and $9.32 Amazon credits to original purchases (awaiting refund details)
+- [x] Update Cash to Close with the supplied detailed quote; recalculate 24 days of interest at 6.6%, preserve credits and flag the unexplained fee difference; verify saved figures after reload
