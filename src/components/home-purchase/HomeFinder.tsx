@@ -48,7 +48,7 @@ const CRITERIA_FIELDS: Field[] = [
   { key: 'preferSqft', label: 'Preferred living area (sq ft)', type: 'number' }, { key: 'minBeds', label: 'Minimum bedrooms', type: 'number' },
   { key: 'minBaths', label: 'Minimum bathrooms', type: 'number' }, { key: 'minCovered', label: 'Covered parking spaces', type: 'number' },
   { key: 'preferYardAcres', label: 'Preferred usable yard (acres)', type: 'number' }, { key: 'bonusYardAcres', label: 'Bonus usable yard (acres)', type: 'number' },
-  { key: 'preferredPayment', label: 'Preferred monthly payment ($)', type: 'number' }, { key: 'maxPayment', label: 'Maximum monthly payment ($)', type: 'number' },
+  { key: 'preferredPayment', label: 'Preferred monthly payment, before tax ($)', type: 'number' }, { key: 'maxPayment', label: 'Maximum monthly payment, before tax ($)', type: 'number' },
 ];
 const HOME_FIELDS: Field[] = [
   { key: 'address', label: 'Street address' }, { key: 'city', label: 'City, state, ZIP' }, { key: 'listingUrl', label: 'Listing link' },
@@ -227,7 +227,7 @@ export default function HomeFinder({ rows, setRows, G, compareSel, onToggleCompa
                   </div>
                   <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
                     <Stat label={pay.complete ? 'Total monthly payment' : 'Monthly payment so far'} value={usd(pay.total, 2)} sub={`Loan amount ${usd(pay.loan)}`} />
-                    <Stat label={`Versus ${usd(C.preferredPayment)} preferred`} value={signed(pay.vsPreferred)} /><Stat label={`Versus ${usd(C.maxPayment)} maximum`} value={signed(pay.vsMax)} />
+                    <Stat label={`Versus ${usd(C.preferredPayment)} preferred`} value={signed(pay.vsPreferred)} sub="Before property tax" /><Stat label={`Versus ${usd(C.maxPayment)} maximum`} value={signed(pay.vsMax)} sub="Before property tax" />
                     <Stat label="Principal & interest" value={usd(pay.parts.pi, 2)} /><Stat label="Property taxes" value={usd(pay.parts.tax, 2)} /><Stat label="Homeowners insurance" value={usd(pay.parts.insurance, 2)} />
                     <Stat label="Mortgage insurance" value={usd(pay.parts.mi, 2)} /><Stat label="HOA dues" value={usd(pay.parts.hoa, 2)} />
                   </div>

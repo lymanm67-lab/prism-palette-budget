@@ -21,6 +21,10 @@ describe('home finder requirements', () => {
     expect(status({ ...good, beds: 2 }, 'beds')).toBe('FAILS');
     expect(status({ ...good, baths: 1, halfBaths: 1 }, 'baths')).toBe('FAILS');
   });
+  it('uses the signed contract price once a home is under contract', () => {
+    expect(status({ ...good, askingPrice: 219000, offerPrice: 200000, status: 'Under contract' }, 'price')).toBe('MEETS');
+    expect(status({ ...good, askingPrice: 219000, offerPrice: 200000, status: 'Discovered' }, 'price')).toBe('FAILS');
+  });
   it('ranks confirmed matches ahead of homes that need verification', () => {
     const ranked = rankHomes([{ ...good, coveredParking: 1, n: 'fail' }, { ...good, coveredParking: null, n: 'verify' }, { ...good, n: 'match' }], C);
     expect(ranked.map((r) => (r.home as any).n)).toEqual(['match', 'verify', 'fail']);
@@ -36,9 +40,13 @@ describe('home finder payment', () => {
   });
   it('breaks the payment down and labels incomplete totals', () => {
     const p = monthlyPayment({ id: 'a', name: 'a', price: 200000, down: 20000, ratePct: 6, termYears: 30, annualTax: 2400, annualInsurance: 1200, monthlyMi: 0, hoa: 0 }, C);
-    expect(p.parts.pi).toBe(1079.19); expect(p.total).toBe(1379.19); expect(p.complete).toBe(true); expect(p.vsPreferred).toBe(-120.81);
+    expect(p.parts.pi).toBe(1079.19); expect(p.total).toBe(1379.19); expect(p.complete).toBe(true); expect(p.capped).toBe(1179.19); expect(p.vsPreferred).toBe(-320.81);
     const q = monthlyPayment({ id: 'b', name: 'b', price: 200000, down: 20000, ratePct: 6, termYears: 30 }, C);
     expect(q.complete).toBe(false); expect(q.missing).toContain('Annual property taxes');
+  });
+  it('measures the limits before property tax', () => {
+    const p = monthlyPayment({ id: 'c', name: 'c', price: 217000, down: 7595, financedUpfrontMi: 3595, ratePct: 6.6, termYears: 30, annualTax: 3635, annualInsurance: 2745, monthlyMi: 95.7, hoa: 0 }, C);
+    expect(p.total).toBe(1987.71); expect(p.capped).toBe(1684.79); expect(p.verdict).toBe('WITHIN_MAX');
   });
   it('nets credits and earnest money out of cash to close', () => {
     expect(finderCashToClose({ id: 'a', name: 'a', down: 7000, closingCosts: 6000, prepaids: 1500, sellerCredits: 2000, earnestPaid: 1000 })).toMatchObject({ total: 11500, complete: true });

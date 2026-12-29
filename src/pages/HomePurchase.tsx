@@ -14,7 +14,7 @@ import { applyPropertyAutofill } from '@/lib/homePurchase/propertyAutofill';
 import { ResponsiveContainer, ScatterChart, Scatter, XAxis, YAxis, Tooltip, CartesianGrid, LineChart, Line, BarChart, Bar, ReferenceLine } from 'recharts';
 import { useHpcSheet } from '@/hooks/use-hpc';
 import { DEFAULT_GUARDRAILS, DEFAULT_CRITERIA, DEFAULT_COSTS, PIPELINE, REJECT_REASONS, CLOSING_STEPS, EDUCATION_SESSIONS, type Guardrails, type Criterion } from '@/lib/homePurchase/defaults';
-import { calcMortgage, amortization, maxAffordablePrice, paymentBand, SCORE_CATEGORIES, scoreProperty, interpretScore, evaluateGates, decide, maxOffer, compStats, cashToClose, costAmount, closingEstimate, buydownBreakEven, known, type ClosingEstimate, type CostItem, type GateStatus } from '@/lib/homePurchase/engine';
+import { calcMortgage, monthlyPI, amortization, maxAffordablePrice, paymentBand, SCORE_CATEGORIES, scoreProperty, interpretScore, evaluateGates, decide, maxOffer, compStats, cashToClose, costAmount, closingEstimate, buydownBreakEven, known, type ClosingEstimate, type CostItem, type GateStatus } from '@/lib/homePurchase/engine';
 import { RecordTable, FieldInput, newId, type Field, type Row } from '@/components/home-purchase/RecordTable';
 import PropertyAlerts from '@/components/home-purchase/PropertyAlerts';
 import PropertyIntelligence from '@/components/home-purchase/PropertyIntelligence';
@@ -28,6 +28,8 @@ import SiteVisit, { type Visit } from '@/components/home-purchase/SiteVisit';
 import ReportCenter, { type ReportHome } from '@/components/home-purchase/ReportCenter';
 import { DEFAULT_ZONES, zoneFit, type Zone } from '@/lib/homePurchase/geo';
 import { opportunityScore } from '@/lib/homePurchase/opportunityScore';
+import { beforeTax, contractHome, contractSummary, repairIsOpen } from '@/lib/homePurchase/contract';
+import { EMPTY_STATE, type Property, type REState } from '@/lib/realEstate/engine';
 import { crimeComparison } from '@/lib/homePurchase/propertyIntelligence';
 
 const usd = (n: number | null | undefined, d = 0) => (known(n) ? n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: d, minimumFractionDigits: d }) : 'Unknown');
@@ -97,6 +99,9 @@ export default function HomePurchase() {
   const post = useHpcSheet<Row[]>('post', []);
   const zones = useHpcSheet<Zone[]>('zones', DEFAULT_ZONES);
   const visits = useHpcSheet<Record<string, Visit>>('siteVisits', {});
+  // The home under contract comes from Real Estate; Home Purchase never keeps a second copy of the loan.
+  const realEstate = useHpcSheet<REState>('realEstate', EMPTY_STATE);
+  const contract = contractHome(realEstate.value?.properties);
   const [selected, setSelected] = useState<string | null>(null);
   const comparison = useHpcSheet<string[]>('comparison', []);
   // Old saved selections may contain deleted homes; they must not consume slots.
@@ -112,17 +117,23 @@ export default function HomePurchase() {
   const expansionRequired = !!crit.value.find((c) => c.key === 'expansion' && c.enabled);
   const costSummary = useMemo(() => cashToClose(costs.value.map((c) => c as unknown as CostItem), G.fundCurrent ?? 0), [costs.value, G.fundCurrent]);
 
+  const quotedCash = cashQuote.value ? closingEstimate(cashQuote.value).cash : null;
+  const deal = contract ? contractSummary(contract, { ceiling: G.ceilingMortgage, grossMonthly: G.grossMonthly, otherMonthlyDebt: G.otherMonthlyDebt, cashToClose: quotedCash, cashAvailable: G.fundCurrent,
+    openRepairs: inspections.value.filter(repairIsOpen).length, rateLocked: lenders.value.some((l) => l.name === contract.lender && known(l.lockDays)) }) : null;
+  const isContract = (p: Row) => !!contract && p.realEstateId === contract.id;
   const analyze = (p: Row) => {
     const price = known(p.offerPrice) ? p.offerPrice : known(p.askingPrice) ? p.askingPrice : null;
-    const m = known(price) ? calcMortgage({ price, downPct: G.downPct, ratePct: G.quotedRate, termYears: G.termYears, upfrontMiPct: G.upfrontMiPct, annualMiPct: G.annualMiPct,
+    const planned = known(price) ? calcMortgage({ price, downPct: G.downPct, ratePct: G.quotedRate, termYears: G.termYears, upfrontMiPct: G.upfrontMiPct, annualMiPct: G.annualMiPct,
       annualTax: known(p.annualTax) ? p.annualTax : price * G.taxRatePct / 100, monthlyInsurance: known(p.insuranceMonthly) ? p.insuranceMonthly : G.monthlyInsurance,
       monthlyHoa: p.hoa ?? 0, grossMonthlyIncome: G.grossMonthly, otherMonthlyDebt: G.otherMonthlyDebt, ceiling: G.ceilingMortgage }) : null;
-    const estCash = m ? m.down + (known(price) ? price * 0.03 : 0) : null; // planning estimate: down + ~3% closing costs
-    const gates = evaluateGates({ price, maxPrice, payment: m?.housing, ceiling: G.ceilingMortgage, coveredParking: p.coveredParking, yardUsable: p.yardUsable ?? null,
+    const m = planned && deal && isContract(p) ? { ...planned, housing: deal.payment, } : planned;
+    const capPayment = m ? (isContract(p) && deal ? deal.cappedPayment : beforeTax(m.housing, m.tax)) : null; // ceiling excludes property tax
+    const estCash = isContract(p) && known(quotedCash) ? quotedCash : m ? m.down + (known(price) ? price * 0.03 : 0) : null; // planning estimate: down + ~3% closing costs
+    const gates = evaluateGates({ price, maxPrice, payment: capPayment, ceiling: G.ceilingMortgage, coveredParking: p.coveredParking, yardUsable: p.yardUsable ?? null,
       conditionOk: p.conditionOk ?? null, estimatedValue: p.estValue, cashToClose: estCash, availableCash: G.fundCurrent, emergencyTarget: G.emergencyTarget,
       titleInsuranceOk: p.titleOk ?? null, expansionRequired, expansionOk: p.expansionOk ?? null });
     const sc = scoreProperty(p.scores ?? {}, weights.value);
-    return { price, m, gates, sc, estCash, verdict: decide(gates, sc.score, G.scoreThreshold) };
+    return { price, m, capPayment, gates, sc, estCash, verdict: decide(gates, sc.score, G.scoreThreshold) };
   };
   const active = props.value.filter((p) => !['Rejected', 'Archived'].includes(p.status));
   const analyses = active.map((p) => ({ p, a: analyze(p) }));
@@ -178,8 +189,9 @@ export default function HomePurchase() {
     return true;
   };
   const fm = { downPct: G.downPct, ratePct: G.quotedRate, termYears: G.termYears, upfrontMiPct: G.upfrontMiPct, annualMiPct: G.annualMiPct, monthlyInsurance: G.monthlyInsurance };
-  const maxAtCeiling = maxAffordablePrice({ ...fm, taxRatePct: G.taxRatePct }, G.ceilingMortgage);
-  const maxAtPreferred = maxAffordablePrice({ ...fm, taxRatePct: G.taxRatePct }, G.preferredMortgage);
+  // The ceiling covers loan and insurance, not property tax, so tax is left out of these searches.
+  const maxAtCeiling = maxAffordablePrice({ ...fm, taxRatePct: 0 }, G.ceilingMortgage);
+  const maxAtPreferred = maxAffordablePrice({ ...fm, taxRatePct: 0 }, G.preferredMortgage);
   const fundPct = known(G.fundCurrent) ? Math.min(100, (G.fundCurrent / G.fundPreferred) * 100) : 0;
 
   const PropertyPicker = () => props.value.length === 0 ? <p className="text-sm text-muted-foreground">Add a property in the <Link className="underline" to="/home-purchase/tracker">Property Tracker</Link> first.</p> : (
@@ -192,11 +204,11 @@ export default function HomePurchase() {
   const frac = (n: number, d: number) => (d ? (n / d) * 100 : 0);
   const stageProgress = {
     prepare: frac(EDUCATION_SESSIONS.filter((x) => education.value[x.title]?.done).length + (G.preapproval ? 1 : 0) + (lenders.value.length >= 3 ? 1 : 0), EDUCATION_SESSIONS.length + 2),
-    find: frac((props.value.length ? 1 : 0) + (compareIds.length >= 2 ? 1 : 0) + (props.value.some((p) => known(p.lat)) ? 1 : 0), 3),
+    find: deal ? 100 : frac((props.value.length ? 1 : 0) + (compareIds.length >= 2 ? 1 : 0) + (props.value.some((p) => known(p.lat)) ? 1 : 0), 3),
     evaluate: frac(analyses.filter((x) => x.a.sc.score !== null).length, analyses.length),
     buy: frac(closing.value.filter((c) => c.done).length, closing.value.length),
   };
-  const doNext = !props.value.length ? { text: 'add your first home', to: '/home-purchase/tracker' }
+  const doNext = deal && closing.value.some((c) => !c.done) ? { text: 'finish your closing checklist', to: '/home-purchase/closing' } : !props.value.length ? { text: 'add your first home', to: '/home-purchase/tracker' }
     : compareIds.length < 2 ? { text: 'compare two or more homes', to: '/home-purchase/comparison' }
     : !analyses.some((x) => x.a.sc.score !== null) ? { text: 'score your top home', to: '/home-purchase/scorecard' } : { text: 'plan your offer', to: '/home-purchase/offer' };
 
@@ -210,11 +222,24 @@ export default function HomePurchase() {
           `At a ${G.quotedRate}% quoted rate (estimate — not locked) with ${G.downPct}% down, that ceiling supports a price of about ${usd(maxAtCeiling)}; your preferred payment supports about ${usd(maxAtPreferred)}.`,
           known(G.fundCurrent) ? `Your purchasing fund is ${usd(G.fundCurrent)}, ${fundPct.toFixed(0)}% of the ${usd(G.fundPreferred)} goal.` : `Your current purchasing fund balance hasn't been entered yet, so cash-to-close checks show Unknown.`,
           `Preapproval (${usd(G.preapproval)}, ${G.lender}) expires in ${daysUntil(G.preapprovalExpires)} days; target closing is in ${daysUntil(G.targetClosing)} days. Preapproval is not final approval.`,
-          props.value.length ? `${qualifying.length} of ${active.length} active properties have no failed must-have gate.` : 'No properties tracked yet — add your first one in the Property Tracker.',
+          contract && deal ? `${contract.name || contract.address} is under contract at ${usd(contract.purchasePrice)}. The loan and insurance come to ${usd(deal.cappedPayment, 2)} a month, ${deal.overCeiling > 0 ? `${usd(deal.overCeiling, 2)} above` : 'within'} your ${usd(G.ceilingMortgage)} ceiling. Property tax brings the full payment to ${usd(deal.payment, 2)}.` : props.value.length ? `${qualifying.length} of ${active.length} active properties have no failed must-have gate.` : 'No properties tracked yet — add your first one in the Property Tracker.',
           G.qualifyingScore < G.targetScore ? `Your qualifying mortgage score is ${G.qualifyingScore}; reaching ${G.targetScore} would improve pricing.` : 'Your qualifying score meets your target.',
         ];
-        const rateLine = [4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9].map((r) => ({ rate: r, price: maxAffordablePrice({ ...fm, ratePct: r, taxRatePct: G.taxRatePct }, G.ceilingMortgage) }));
+        const rateLine = [4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9].map((r) => ({ rate: r, price: maxAffordablePrice({ ...fm, ratePct: r, taxRatePct: 0 }, G.ceilingMortgage) }));
+        const attention: [string, string][] = !deal ? [] : [
+          ...(deal.overCeiling > 0 ? [[`Loan and insurance are ${usd(deal.overCeiling, 2)} a month above your ${usd(G.ceilingMortgage)} ceiling`, 'guardrails'] as [string, string]] : []),
+          ...(deal.cashGap === null ? [['Enter the cash you have available to check it covers closing', 'guardrails'] as [string, string]] : deal.cashGap > 0 ? [[`You are ${usd(deal.cashGap, 2)} short of the cash to close`, 'cash'] as [string, string]] : []),
+          ...(deal.openRepairs ? [[`${deal.openRepairs} appraisal or inspection item(s) still open`, 'inspections'] as [string, string]] : []),
+          ...(!deal.rateLocked ? [['No rate lock is recorded with your lender', 'lenders'] as [string, string]] : []),
+        ];
         return (<div className="space-y-4">
+          {contract && deal && <Section title={`Under contract: ${contract.address || contract.name}`} intro={contract.closingDate ? `Target closing ${new Date(`${contract.closingDate}T12:00:00`).toLocaleDateString('en-US', { dateStyle: 'long' })}. Loan details come from Real Estate.` : 'Loan details come from Real Estate.'}>
+            <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
+              <Kpi label="Contract price" value={usd(contract.purchasePrice)} sub={`Appraised ${usd(contract.marketValue)}`} /><Kpi label="Loan" value={usd(contract.originalBalance)} sub={`${contract.loanType ?? ''} ${contract.rate}% · ${contract.termYears} years`} />
+              <Kpi label="Full monthly payment" value={usd(deal.payment, 2)} sub={`${usd(deal.cappedPayment, 2)} before property tax · ceiling ${usd(G.ceilingMortgage)}`} /><Kpi label="Est. cash to close" value={usd(quotedCash, 2)} sub="From Cash-to-Close" />
+            </div>
+            {attention.length > 0 && <div className="mt-4"><p className="text-sm font-semibold">Before you close</p><ul className="mt-1 space-y-1">{attention.map(([t, to]) => <li key={t} className="flex items-start gap-2 text-sm"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" /><Link className="underline underline-offset-2" to={`/home-purchase/${to}`}>{t}</Link></li>)}</ul></div>}
+          </Section>}
           <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
             <Kpi label="Current rent" value={usd(G.rent)} /><Kpi label="Preferred cap" value={usd(G.preferredMortgage)} /><Kpi label="Absolute cap" value={usd(G.ceilingMortgage)} />
             <Kpi label="Preapproval" value={usd(G.preapproval)} sub={`${G.lender} · ${daysUntil(G.preapprovalExpires)} days left`} />
@@ -230,9 +255,9 @@ export default function HomePurchase() {
           <div className="grid gap-4 md:grid-cols-2">
             <Section title="Home savings progress"><Progress value={fundPct} /><p className="text-xs text-muted-foreground mt-2">{usd(G.fundCurrent)} of {usd(G.fundPreferred)} (minimum {usd(G.fundMinimum)})</p></Section>
             <Section title="Rent vs projected ownership">
-              <ResponsiveContainer width="100%" height={160}><BarChart data={[{ n: 'Rent', v: G.rent }, { n: 'Preferred', v: G.preferredMortgage }, { n: 'Ceiling', v: G.ceilingMortgage }]}><XAxis dataKey="n" /><YAxis /><Tooltip formatter={(v: number) => usd(v)} /><Bar dataKey="v" fill="hsl(var(--primary))" /></BarChart></ResponsiveContainer>
+              <ResponsiveContainer width="100%" height={160}><BarChart data={[{ n: 'Rent', v: G.rent }, { n: 'Preferred', v: G.preferredMortgage }, { n: 'Ceiling', v: G.ceilingMortgage }, ...(deal ? [{ n: 'This home', v: deal.payment }] : [])]}><XAxis dataKey="n" /><YAxis /><Tooltip formatter={(v: number) => usd(v)} /><Bar dataKey="v" fill="hsl(var(--primary))" /></BarChart></ResponsiveContainer>
             </Section>
-            <Section title="Mortgage rate vs purchasing power" intro="Highest price at your ceiling payment">
+            <Section title="Mortgage rate vs purchasing power" intro="Highest price at your ceiling, before property tax">
               <ResponsiveContainer width="100%" height={180}><LineChart data={rateLine}><CartesianGrid strokeOpacity={0.15} /><XAxis dataKey="rate" unit="%" /><YAxis tickFormatter={(v) => `$${Math.round(v / 1000)}k`} /><Tooltip formatter={(v: number) => usd(v)} /><Line dataKey="price" stroke="#f97316" strokeWidth={2} /></LineChart></ResponsiveContainer>
             </Section>
             <Section title="Price vs living space">
@@ -244,10 +269,10 @@ export default function HomePurchase() {
       case 'guardrails': {
         const set = (k: keyof Guardrails, v: any) => g.setValue((p) => ({ ...p, [k]: v }));
         const fields: [keyof Guardrails, string, string?][] = [
-          ['grossMonthly', 'Monthly gross income'], ['netMonthly', 'Monthly net income'], ['rent', 'Current rent'], ['preferredMortgage', 'Preferred monthly mortgage'], ['ceilingMortgage', 'Absolute mortgage ceiling'],
+          ['grossMonthly', 'Monthly gross income'], ['netMonthly', 'Monthly net income'], ['rent', 'Current rent'], ['preferredMortgage', 'Preferred monthly mortgage'], ['ceilingMortgage', 'Absolute mortgage ceiling (before property tax)'],
           ['preapproval', 'Preapproval amount'], ['lender', 'Preapproval lender', 'text'], ['preapprovalDate', 'Preapproval date', 'date'], ['preapprovalExpires', 'Preapproval expires', 'date'],
           ['quotedRate', 'Quoted rate %'], ['consumerScores', 'Consumer credit scores', 'text'], ['lenderEquifax', 'Lender Equifax score'], ['qualifyingScore', 'Qualifying mortgage score'], ['targetScore', 'Target score'],
-          ['otherMonthlyDebt', 'Other monthly debt (incl. student loan $390)'], ['raisePct', 'Annual raise %'], ['fundCurrent', 'Purchasing fund balance today'], ['fundPreferred', 'Preferred purchasing fund'], ['fundMinimum', 'Minimum purchasing fund'],
+          ['otherMonthlyDebt', 'Other monthly debt payments'], ['raisePct', 'Annual raise %'], ['fundCurrent', 'Purchasing fund balance today'], ['fundPreferred', 'Preferred purchasing fund'], ['fundMinimum', 'Minimum purchasing fund'],
           ['emergencyTarget', 'Emergency reserve target'], ['repairReserve', 'Immediate repair reserve'], ['targetClosing', 'Target closing', 'date'],
           ['downPct', 'Down payment %'], ['upfrontMiPct', 'Upfront mortgage insurance %'], ['annualMiPct', 'Annual mortgage insurance %'], ['monthlyInsurance', 'Homeowners insurance $/mo'], ['taxRatePct', 'Property tax % (when unknown)'], ['scoreThreshold', 'GO score threshold'],
         ];
@@ -335,7 +360,7 @@ export default function HomePurchase() {
             <thead><tr className="text-left text-muted-foreground"><th className="p-2">Property</th><th>Price</th><th>Payment</th><th>Sq ft</th><th>Lot</th><th>Parking</th><th>Score</th><th>Gates</th><th>Decision</th></tr></thead>
             <tbody>{analyses.filter(({ p }) => compareIds.includes(p.id)).map(({ p, a }) => (<tr key={p.id} className="border-t border-border/40">
               <td className="p-2 font-medium">{p.nickname || p.address || 'Unnamed'}</td><td>{usd(a.price)}</td>
-              <td className={a.m ? { green: 'text-emerald-500', amber: 'text-amber-500', red: 'text-red-500' }[paymentBand(a.m.housing, G.preferredMortgage, G.ceilingMortgage)] : ''}>{usd(a.m?.housing)}</td>
+              <td className={a.m ? { green: 'text-emerald-500', amber: 'text-amber-500', red: 'text-red-500' }[paymentBand(a.capPayment ?? a.m.housing, G.preferredMortgage, G.ceilingMortgage)] : ''}>{usd(a.m?.housing)}</td>
               <td>{p.sqft ?? '?'}</td><td>{p.lotAcres ?? '?'}</td><td>{p.coveredParking ?? '?'}</td>
               <td>{a.sc.score ?? (a.sc.preliminary !== null ? `${a.sc.preliminary} (prelim)` : '—')}</td>
               <td><div className="flex gap-0.5">{a.gates.map((gt) => <span key={gt.key} title={`${gt.label}: ${gt.status}`}><GateIcon s={gt.status} /></span>)}</div></td>
@@ -360,7 +385,7 @@ export default function HomePurchase() {
         <Section title="Must-have gates & decision"><div className="space-y-1 text-sm">{a.gates.map((gt) => <div key={gt.key} className="flex items-center gap-2"><GateIcon s={gt.status} />{gt.label}<span className="ml-auto text-xs text-muted-foreground">{gt.status}</span></div>)}</div>
           <div className="mt-3"><Badge className={`${verdictClass(a.verdict)} text-base`}>{a.verdict}</Badge></div></Section></div>);
       }
-      case 'mortgage': return <MortgageLab G={G} />;
+      case 'mortgage': return <MortgageLab key={JSON.stringify([G, contract?.id, quotedCash])} G={G} contract={contract} payment={deal?.payment ?? null} quotedCash={quotedCash} />;
       case 'valuation': {
         const subj = current;
         const stats = compStats(comps.value.map((c) => ({ price: c.price, sqft: c.sqft, adjustment: c.adjustment })), subj?.sqft);
@@ -371,11 +396,11 @@ export default function HomePurchase() {
             { key: 'garage', label: 'Garage capacity', type: 'number' }, { key: 'yearBuilt', label: 'Year built', type: 'number' }, { key: 'condition', label: 'Condition', type: 'select', options: ['Poor', 'Fair', 'Average', 'Good', 'Updated'] },
             { key: 'adjustment', label: 'Valuation adjustment ($)', type: 'number', hint: '+ if comp is worse than subject, − if better' }, { key: 'source', label: 'Data source' }]} />
         </Section>
-        <Section title="Estimated value"><PropertyPicker />{stats ? (<div className="grid gap-3 grid-cols-2 md:grid-cols-4">
+        <Section title="Estimated value"><PropertyPicker />{subj && isContract(subj) && contract?.valueVerified && <p className="mb-3 text-sm">Appraised value: <b>{usd(contract.marketValue)}</b>. This is the figure your lender uses. The range below is only a rough price-per-square-foot check.</p>}{stats ? (<div className="grid gap-3 grid-cols-2 md:grid-cols-4">
           <Kpi label="Median sale" value={usd(stats.medianPrice)} /><Kpi label="Average sale" value={usd(stats.avgPrice)} /><Kpi label="Median $/sq ft" value={usd(stats.medianPpsf, 2)} /><Kpi label="Confidence" value={stats.confidence} sub={`${stats.count} comps`} />
           <Kpi label="Value range" value={`${usd(stats.low)} – ${usd(stats.high)}`} /><Kpi label="Asking vs value" value={subj && known(subj.askingPrice) ? usd(subj.askingPrice - stats.mid) : 'Unknown'} />
           <Kpi label="Seller's past price" value={usd(subj?.sellerPurchasePrice)} sub="Shown separately — not a value estimate" />
-          {subj && <Button size="sm" variant="outline" onClick={() => setProps((rs) => rs.map((r) => (r.id === subj.id ? { ...r, estValue: stats.mid } : r)))}>Use {usd(stats.mid)} as estimated value</Button>}
+          {subj && !isContract(subj) && <Button size="sm" variant="outline" onClick={() => setProps((rs) => rs.map((r) => (r.id === subj.id ? { ...r, estValue: stats.mid } : r)))}>Use {usd(stats.mid)} as estimated value</Button>}
         </div>) : <p className="text-sm text-muted-foreground">Add comps with price and square footage.</p>}</Section></div>);
       }
       case 'offer': {
@@ -388,6 +413,7 @@ export default function HomePurchase() {
         const buydownSave = known(o.target) ? pay(o.target) - calcMortgage({ ...fm, ratePct: G.quotedRate - 1, price: o.target, annualTax: o.target * G.taxRatePct / 100 }).housing : null;
         return (<div className="space-y-4"><Section title="Strategic Offer Analyzer" intro="Offers are never raised automatically. Your private maximum stays off seller-facing reports.">
           <PropertyPicker />
+          {current && isContract(current) && <p className="mb-3 rounded-md border border-primary/40 bg-primary/10 p-3 text-sm">Your {usd(contract?.purchasePrice)} contract is already signed. The maximum below reflects your payment limits, not a new offer to make.</p>}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{([['asking', 'Current asking price'], ['compValue', 'Estimated market value'], ['repairs', 'Documented repairs'], ['opening', 'Opening offer'], ['preferred', 'Preferred settlement'], ['target', 'Target purchase price'], ['privateMax', 'Private maximum (confidential)'], ['sellerCredit', 'Seller closing-cost contribution'], ['earnest', 'Earnest money']] as const).map(([k, l]) =>
             <FieldInput key={k} f={{ key: k, label: l, type: 'number' }} value={o[k] ?? (k === 'asking' ? current?.askingPrice : k === 'compValue' ? current?.estValue : undefined)} onChange={(v) => set(k, v)} />)}
             <FieldInput f={{ key: 'repairsInComps', label: 'Repairs already reflected in comps?', type: 'bool' }} value={o.repairsInComps} onChange={(v) => set('repairsInComps', v)} />
@@ -404,7 +430,7 @@ export default function HomePurchase() {
       case 'negotiation':
         return (<Section title="Negotiation ladder" intro="Record each step. Mark a revised offer as submitted only when you have actually sent it.">
           <RecordTable rows={ladder.value} setRows={ladder.setValue as any} addLabel="Add step" titleKey="stage" empty="No offers recorded yet." fields={[
-            { key: 'stage', label: 'Stage', type: 'select', options: ['Opening offer', 'First counteroffer', 'Second counteroffer', 'Preferred settlement', 'Upper settlement target', 'Private walk-away ceiling'] },
+            { key: 'stage', label: 'Stage', type: 'select', options: ['Opening offer', 'First counteroffer', 'Second counteroffer', 'Preferred settlement', 'Upper settlement target', 'Private walk-away ceiling', 'Accepted contract'] },
             { key: 'amount', label: 'Amount', type: 'number' }, { key: 'party', label: 'From', type: 'select', options: ['Buyer', 'Seller'] }, { key: 'date', label: 'Date', type: 'date' },
             { key: 'submitted', label: 'Actually submitted?', type: 'bool' }, { key: 'terms', label: 'Terms / concessions', type: 'textarea' }]} />
         </Section>);
@@ -414,7 +440,9 @@ export default function HomePurchase() {
             { key: 'item', label: 'Finding' }, { key: 'system', label: 'System', type: 'select', options: ['Foundation', 'Roof', 'HVAC', 'Electrical', 'Plumbing', 'Basement moisture', 'Sewer', 'Garage', 'Pool', 'Other'] },
             { key: 'severity', label: 'Severity', type: 'select', options: ['Safety', 'Major', 'Moderate', 'Minor', 'Monitor'] }, { key: 'costLow', label: 'Cost low', type: 'number' }, { key: 'costHigh', label: 'Cost high', type: 'number' },
             { key: 'responsible', label: 'Who fixes', type: 'select', options: ['Seller', 'Buyer', 'Credit at closing', 'Negotiating'] }, { key: 'status', label: 'Status', type: 'select', options: ['Open', 'Requested', 'Agreed', 'Completed', 'Verified'] }, { key: 'notes', label: 'Notes', type: 'textarea' }]} />
-          <p className="text-sm mt-3">Total repair range: {usd(inspections.value.reduce((s, r) => s + (r.costLow ?? 0), 0))} – {usd(inspections.value.reduce((s, r) => s + (r.costHigh ?? 0), 0))}</p>
+          {(() => { const priced = inspections.value.filter((r) => known(r.costLow) || known(r.costHigh)); const missing = inspections.value.length - priced.length; return <p className="text-sm mt-3">
+            {priced.length ? `Total repair range: ${usd(priced.reduce((n, r) => n + (r.costLow ?? r.costHigh ?? 0), 0))} – ${usd(priced.reduce((n, r) => n + (r.costHigh ?? r.costLow ?? 0), 0))}. ` : inspections.value.length ? 'No separate repair costs entered yet. ' : ''}{missing > 0 && `${missing} finding(s) still need a cost.`}
+          </p>; })()}
         </Section>);
       case 'cash': {
         if (cashQuote.loading) return <p>Loading closing estimate…</p>;
@@ -472,7 +500,7 @@ export default function HomePurchase() {
             { key: 'name', label: 'Lender' }, { key: 'program', label: 'Program' }, { key: 'rate', label: 'Rate %', type: 'number' }, { key: 'apr', label: 'APR %', type: 'number' },
             { key: 'points', label: 'Points ($)', type: 'number' }, { key: 'originationFees', label: 'Origination & lender fees', type: 'number' }, { key: 'lenderCredit', label: 'Lender credit', type: 'number' },
             { key: 'lockDays', label: 'Rate lock (days)', type: 'number' }, { key: 'leDate', label: 'Loan Estimate date', type: 'date' }, { key: 'notes', label: 'Notes', type: 'textarea' }]}
-            extra={(r) => known(r.rate) ? <p className="text-xs">Est. P&I on {usd(G.preapproval)}: {usd(calcMortgage({ ...fm, ratePct: r.rate, price: G.preapproval, annualTax: 0, monthlyInsurance: 0, annualMiPct: 0 }).pi)}/mo · Up-front cost {usd((r.points ?? 0) + (r.originationFees ?? 0) - (r.lenderCredit ?? 0))}</p> : null} />
+            extra={(r) => known(r.rate) ? <p className="text-xs">Est. P&I on {contract ? `your ${usd(contract.originalBalance)} loan` : usd(G.preapproval)}: {usd(contract ? monthlyPI(contract.originalBalance ?? 0, r.rate, contract.termYears ?? 30) : calcMortgage({ ...fm, ratePct: r.rate, price: G.preapproval, annualTax: 0, monthlyInsurance: 0, annualMiPct: 0 }).pi, contract ? 2 : 0)}/mo · Up-front cost {usd((r.points ?? 0) + (r.originationFees ?? 0) - (r.lenderCredit ?? 0))}</p> : null} />
         </Section>);
       case 'expansion':
         return (<Section title="Expansion Planner" intro="Plan additions, garages, studios or ADUs. Check zoning and permits before counting on any of them.">
@@ -511,8 +539,9 @@ export default function HomePurchase() {
         const items: [string, boolean | null][] = [
           ['Preapproval current', daysUntil(G.preapprovalExpires) > 0], ['Qualifying score at target', G.qualifyingScore >= G.targetScore],
           ['Purchasing fund at minimum', known(G.fundCurrent) ? G.fundCurrent >= G.fundMinimum : null], ['Purchasing fund at preferred goal', known(G.fundCurrent) ? G.fundCurrent >= G.fundPreferred : null],
-          ['Back-end DTI under 43% at ceiling', ((G.ceilingMortgage + G.otherMonthlyDebt) / G.grossMonthly) * 100 <= 43], ['Homebuyer education complete', EDUCATION_SESSIONS.every((s) => education.value[s.title]?.done)],
+          deal ? [`Total debt-to-income at or under 43% with this home (${deal.backEnd ?? '—'}%)`, known(deal.backEnd) ? deal.backEnd <= 43 : null] : ['Back-end DTI under 43% at ceiling', ((G.ceilingMortgage + G.otherMonthlyDebt) / G.grossMonthly) * 100 <= 43], ['Homebuyer education complete', EDUCATION_SESSIONS.every((s) => education.value[s.title]?.done)],
           ['At least three lenders compared', lenders.value.length >= 3],
+          ...(deal ? [['Cash available covers cash to close', deal.cashGap === null ? null : deal.cashGap === 0], ['Loan and insurance are within your ceiling (before property tax)', deal.overCeiling === 0], ['Appraisal and inspection items resolved', inspections.value.length ? deal.openRepairs === 0 : null], ['Interest rate locked', deal.rateLocked]] as [string, boolean | null][] : []),
         ];
         const pct = (items.filter(([, ok]) => ok === true).length / items.length) * 100;
         return (<Section title="Homeownership readiness" intro="Each check comes from your saved data. Unknown means it hasn't been entered.">
@@ -541,8 +570,9 @@ export default function HomePurchase() {
   );
 }
 
-function MortgageLab({ G }: { G: Guardrails }) {
-  const [s, setS] = useState({ price: G.preapproval, downPct: G.downPct, rate: G.quotedRate, term: G.termYears, ufmip: G.upfrontMiPct, mi: G.annualMiPct, tax: Math.round(G.preapproval * G.taxRatePct / 100), ins: G.monthlyInsurance, flood: 0, hoa: 0, dpa: 0, sellerCredit: 0 });
+function MortgageLab({ G, contract, payment, quotedCash }: { G: Guardrails; contract: Property | null; payment: number | null; quotedCash: number | null }) {
+  const start = contract?.purchasePrice ?? G.preapproval;
+  const [s, setS] = useState({ price: start, downPct: G.downPct, rate: G.quotedRate, term: G.termYears, ufmip: G.upfrontMiPct, mi: G.annualMiPct, tax: contract?.annualTax ?? Math.round(start * G.taxRatePct / 100), ins: contract?.monthlyInsurance ?? G.monthlyInsurance, flood: 0, hoa: 0, dpa: 0, sellerCredit: contract?.sellerCredits ?? 0 });
   const set = (k: keyof typeof s, v: number) => setS((p) => ({ ...p, [k]: v }));
   const m = calcMortgage({ price: s.price, downPct: s.downPct, ratePct: s.rate, termYears: s.term, upfrontMiPct: s.ufmip, annualMiPct: s.mi, annualTax: s.tax, monthlyInsurance: s.ins, monthlyFlood: s.flood, monthlyHoa: s.hoa, grossMonthlyIncome: G.grossMonthly, otherMonthlyDebt: G.otherMonthlyDebt, ceiling: G.ceilingMortgage });
   const cash = Math.max(0, m.down + s.price * 0.03 - s.dpa - s.sellerCredit);
@@ -550,21 +580,21 @@ function MortgageLab({ G }: { G: Guardrails }) {
   const rates = [4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9];
   const downs = [3, 3.5, 5, 10, 20];
   return (<div className="space-y-4">
-    <Section title="Mortgage Affordability Lab" intro="Starts with your FHA planning scenario (30-yr, 3.5% down, 7%, 1.75% upfront and 0.55% yearly mortgage insurance, $125/mo insurance). These are estimates — confirm with your lender.">
+    <Section title="Mortgage Affordability Lab" intro={contract ? `Starts with ${contract.address || 'your home under contract'}: ${usd(start)}, ${G.downPct}% down at ${G.quotedRate}%. Your confirmed loan gives a ${usd(payment, 2)} payment; results here can differ by a few cents or dollars. Change any number to test it.` : `Starts with your FHA planning scenario (${G.termYears}-yr, ${G.downPct}% down, ${G.quotedRate}%, ${G.upfrontMiPct}% upfront and ${G.annualMiPct}% yearly mortgage insurance, ${usd(G.monthlyInsurance)}/mo insurance). These are estimates — confirm with your lender.`}>
       <div className="grid gap-3 grid-cols-2 md:grid-cols-4">{([['price', 'Purchase price'], ['downPct', 'Down %'], ['rate', 'Rate %'], ['term', 'Term (yrs)'], ['ufmip', 'Upfront MI %'], ['mi', 'Annual MI %'], ['tax', 'Property tax / yr'], ['ins', 'Insurance / mo'], ['flood', 'Flood / mo'], ['hoa', 'HOA / mo'], ['dpa', 'Down payment assistance'], ['sellerCredit', 'Seller-paid costs']] as const).map(([k, l]) =>
         <div key={k}><Label htmlFor={`ml-${k}`} className="text-xs">{l}</Label><Input id={`ml-${k}`} type="number" value={s[k]} onChange={(e) => set(k, +e.target.value)} /></div>)}</div>
       <div className="grid gap-3 grid-cols-2 md:grid-cols-4 mt-4">
         <Kpi label="Down payment" value={usd(m.down)} /><Kpi label="Base loan" value={usd(m.baseLoan)} /><Kpi label="Financed upfront fee" value={usd(m.upfrontFee)} /><Kpi label="Total loan" value={usd(m.totalLoan)} />
         <Kpi label="Principal & interest" value={usd(m.pi, 2)} /><Kpi label="Taxes / mo" value={usd(m.tax, 2)} /><Kpi label="Mortgage insurance / mo" value={usd(m.mi, 2)} />
-        <Kpi label="Total housing payment" value={usd(m.housing, 2)} sub={{ green: 'At or under preferred', amber: 'Above preferred, within ceiling', red: 'Above your ceiling' }[paymentBand(m.housing, G.preferredMortgage, G.ceilingMortgage)]} />
-        <Kpi label="Headroom to ceiling" value={usd(m.headroom, 2)} /><Kpi label="Loan-to-value" value={`${m.ltv}%`} /><Kpi label="Front-end ratio" value={`${m.frontEnd}%`} /><Kpi label="Back-end DTI" value={`${m.backEnd}%`} />
-        <Kpi label="Total interest" value={usd(m.totalInterest)} /><Kpi label="Est. cash to close" value={usd(cash)} sub="Down + ~3% closing, less credits/assistance" />
+        <Kpi label="Total housing payment" value={usd(m.housing, 2)} sub={{ green: 'At or under preferred before tax', amber: 'Above preferred, within ceiling before tax', red: 'Above your ceiling before tax' }[paymentBand(beforeTax(m.housing, m.tax), G.preferredMortgage, G.ceilingMortgage)]} />
+        <Kpi label="Headroom to ceiling" value={usd(G.ceilingMortgage - beforeTax(m.housing, m.tax), 2)} sub="Before property tax" /><Kpi label="Loan-to-value" value={`${m.ltv}%`} /><Kpi label="Front-end ratio" value={`${m.frontEnd}%`} /><Kpi label="Back-end DTI" value={`${m.backEnd}%`} />
+        <Kpi label="Total interest" value={usd(m.totalInterest)} />{contract && known(quotedCash) && s.price === start ? <Kpi label="Est. cash to close" value={usd(quotedCash, 2)} sub="From your Loan Estimate on Cash-to-Close" /> : <Kpi label="Est. cash to close" value={usd(cash)} sub="Down + ~3% closing, less credits/assistance" />}
       </div>
     </Section>
-    <Section title="Purchasing power matrix" intro={`Highest price where the full payment stays at or under your ${usd(G.ceilingMortgage)} ceiling. Green = also within ${usd(G.preferredMortgage)} preferred.`}>
+    <Section title="Purchasing power matrix" intro={`Highest price where the loan and insurance, before property tax, stay at or under your ${usd(G.ceilingMortgage)} ceiling. Green = also within ${usd(G.preferredMortgage)} preferred.`}>
       <div className="overflow-x-auto"><table className="text-xs w-full"><thead><tr><th className="p-1 text-left">Rate</th>{downs.map((d) => <th key={d} className="p-1">{d}% down</th>)}</tr></thead>
         <tbody>{rates.map((r) => (<tr key={r} className="border-t border-border/30"><td className="p-1 font-medium">{r}%</td>{downs.map((d) => {
-          const base = { downPct: d, ratePct: r, termYears: s.term, upfrontMiPct: d >= 20 ? 0 : s.ufmip, annualMiPct: d >= 20 ? 0 : s.mi, monthlyInsurance: s.ins, taxRatePct: s.price ? (s.tax / s.price) * 100 : G.taxRatePct };
+          const base = { downPct: d, ratePct: r, termYears: s.term, upfrontMiPct: d >= 20 ? 0 : s.ufmip, annualMiPct: d >= 20 ? 0 : s.mi, monthlyInsurance: s.ins, taxRatePct: 0 };
           const p = maxAffordablePrice(base, G.ceilingMortgage); const pp = maxAffordablePrice(base, G.preferredMortgage);
           return <td key={d} className="p-1 text-center"><span className="text-emerald-500">{usd(pp)}</span><br /><span className="text-amber-500">{usd(p)}</span></td>; })}</tr>))}</tbody></table></div>
       <p className="text-[11px] text-muted-foreground mt-2">Top number: preferred payment. Bottom: absolute ceiling. Does not assume a future refinance.</p>

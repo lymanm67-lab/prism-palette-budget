@@ -1,4 +1,5 @@
 # Project Architecture Rules
+- Home Purchase reads the home under contract (status Pending Closing) from hpc_realEstate through src/lib/homePurchase/contract.ts (tracker row linked by realEstateId), so loan and payment figures never have a second copy; payment ceilings compare before property tax everywhere (gates, max price, Mortgage Lab, Home Finder), so tabs cannot disagree.
 - Property comparison selections use the household's hpc_comparison worksheet through useHpcSheet; reconcile ids against existing tracker rows for counts/toggles and persist pruning on tracker deletion, so missing homes never consume slots after navigation or reload.
 - Property-alert dismissal/view history lives separately in the household's hpc_alertHistory worksheet; frontend and scheduled scans share address/URL identity helpers so refreshed results cannot erase review decisions.
 - Property Tracker address entry uses authenticated public-source lookup and the tested propertyAutofill merge; preserve manual edits and pipeline decisions, ignore stale responses, and leave unavailable facts unknown.

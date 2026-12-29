@@ -28,9 +28,11 @@ const atLeast = (v: Num, min: number, unit: string): [ReqStatus, string] =>
 export function evaluateHome(h: FinderHome, c: FinderCriteria) {
   const checks: ReqCheck[] = [];
   const add = (key: string, label: string, [status, reason]: [ReqStatus, string], preference = false) => checks.push({ key, label, status, reason, preference });
-  add('price', 'Asking price', !known(h.askingPrice) ? ['VERIFY', 'Asking price not entered yet']
-    : cents(h.askingPrice) <= cents(c.maxPrice) ? ['MEETS', `$${h.askingPrice.toLocaleString()} is within your $${c.maxPrice.toLocaleString()} cap`]
-      : ['FAILS', `$${h.askingPrice.toLocaleString()} is over your $${c.maxPrice.toLocaleString()} cap`]);
+  // A signed contract price replaces the listing's asking price.
+  const signed = h.status === 'Under contract' && known(h.offerPrice as Num); const price = signed ? (h.offerPrice as number) : h.askingPrice; const kind = signed ? ' contract price' : '';
+  add('price', 'Asking price', !known(price) ? ['VERIFY', 'Asking price not entered yet']
+    : cents(price) <= cents(c.maxPrice) ? ['MEETS', `$${price.toLocaleString()}${kind} is within your $${c.maxPrice.toLocaleString()} cap`]
+      : ['FAILS', `$${price.toLocaleString()}${kind} is over your $${c.maxPrice.toLocaleString()} cap`]);
   add('sqft', 'Finished living area', atLeast(h.sqft, c.minSqft, 'sq ft'));
   add('beds', 'Bedrooms', atLeast(h.beds, c.minBeds, 'bedrooms'));
   const baths = known(h.baths) ? h.baths + (known(h.halfBaths) ? h.halfBaths * 0.5 : 0) : null;
@@ -92,9 +94,10 @@ export function monthlyPayment(s: PaymentScenario, c: Pick<FinderCriteria, 'pref
   const parts = { pi, tax: known(s.annualTax) ? r2(s.annualTax / 12) : null, insurance: known(s.annualInsurance) ? r2(s.annualInsurance / 12) : null,
     mi: known(s.monthlyMi) ? s.monthlyMi : null, hoa: known(s.hoa) ? s.hoa : null };
   const total = r2(Object.values(parts).reduce<number>((a, v) => a + (v ?? 0), 0));
+  const capped = r2(total - (parts.tax ?? 0)); // household limits cover loan and insurance, not property tax
   const complete = missing.length === 0;
-  return { loan, parts, total, complete, missing, verdict: pi === null ? null : paymentVerdict(total, c.preferredPayment, c.maxPayment),
-    vsPreferred: r2(total - c.preferredPayment), vsMax: r2(total - c.maxPayment) };
+  return { loan, parts, total, capped, complete, missing, verdict: pi === null ? null : paymentVerdict(capped, c.preferredPayment, c.maxPayment),
+    vsPreferred: r2(capped - c.preferredPayment), vsMax: r2(capped - c.maxPayment) };
 }
 
 export function finderCashToClose(s: PaymentScenario) {
