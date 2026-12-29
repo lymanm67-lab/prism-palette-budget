@@ -71,8 +71,9 @@ import MonthlyBudgetBalance from '@/components/budget/MonthlyBudgetBalance';
 import { CARRYOVER_NAME, monthlyIncome, EMERGENCY_OPENING } from '@/lib/fiveBucket/monthlyBalance';
 
 const getMonth = (offset: number) => {
-  const d = new Date();
-  d.setMonth(d.getMonth() + offset);
+  const now = new Date();
+  // Start from the 1st: stepping from the 29th–31st would skip shorter months such as February.
+  const d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
 };
 

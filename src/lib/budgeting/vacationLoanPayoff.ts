@@ -3,6 +3,8 @@
  * Interest is an ESTIMATE using simple daily interest (APR / 365) unless
  * a lender payoff quote valid for the payoff date is entered.
  */
+import { LOAN_3004_PAYOFF } from './futureDebtPayments';
+
 export const APR = 0.3599;
 export const LOAN_2306 = { balance: 601.2, iucu: 450.2, myusa: 151 };
 export const LOAN_3006 = {
@@ -65,6 +67,14 @@ export function plan2306(s: Loan2306State) {
     interest: d(interestC), required: d(requiredC), iucuNeeded: d(iucuNeededC),
     extraFromIucu: d(Math.max(0, iucuNeededC - c(LOAN_2306.iucu))),
   };
+}
+
+/** One-time payoff of Loan 3004; a lender quote valid through the pay-by date replaces the estimate. */
+export function payoff3004(quoteAmount: number | null, quoteGoodThrough: string) {
+  const { balance, asOf, payBy } = LOAN_3004_PAYOFF;
+  const quoted = !!(quoteAmount && quoteGoodThrough >= payBy);
+  const totalC = quoted ? c(quoteAmount!) : c(balance) + interestCents(c(balance), asOf, payBy);
+  return { quoted, interest: d(Math.max(0, totalC - c(balance))), total: d(totalC) };
 }
 
 export function monthly3006(redirectActive: boolean) {

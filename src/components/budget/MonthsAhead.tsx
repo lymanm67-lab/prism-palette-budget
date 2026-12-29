@@ -9,11 +9,10 @@ import { excludesTakeHomeAllocation, excludesBusinessOperatingFunding } from '@/
 import { budgetFunding } from '@/lib/fiveBucket/budgetFunding';
 import { BASELINE, BUCKETS } from '@/lib/fiveBucket/engine';
 import { Badge } from '@/components/ui/badge';
-import { futureDebtPayments, gitmeidFeePayment } from '@/lib/budgeting/futureDebtPayments';
+import { futureDebtPayments, gitmeidFeePayment, LOAN_3004_PAYOFF } from '@/lib/budgeting/futureDebtPayments';
 
 const MONTHS = 7;
 const HIGHLIGHT = /sister|speaking|vacation loan|five-bucket/i;
-const januaryPayments = futureDebtPayments('2027-01-01');
 
 interface Row { month: string; planned_amount: number; categories: { name: string; money_purpose: string | null; category_groups: { expense_type: string | null; budget_type: string | null } | null } | null }
 
@@ -90,10 +89,10 @@ export function MonthsAhead({ householdId, budgetType = 'personal' }: { househol
           </summary>
           <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
             <li><b>October–November:</b> $500 sister loan payments (Oct 30, Nov 30) for Mom's home repair.</li>
-            <li><b>November–December:</b> Vacation Loan 2306 gets $155.43 + $553 extra on Nov 30 ($708.43), then the estimated final $105.88 on Dec 30 (planned $102.15 extra covers it). Loan 3004 stays at its regular $228.47.</li>
-            <li><b>January–March 2027:</b> Loan 3004 gets $228.47 + $878.77 extra each month ($1,107.24), with February at $228.47 + $750 ($978.47). Estimated final payoff of $551.73 in March, including 35.99% APR interest. Confirm the exact payoff with the lender.</li>
+            <li><b>December:</b> Vacation Loan 2306 is paid off.</li>
+            <li><b>January 2027:</b> Loan 3004's {formatCurrency(LOAN_3004_PAYOFF.balance)} balance is paid in full by January 4 from salary and quarterly fees. Confirm the exact payoff with the lender, since daily interest is added.</li>
             <li><b>Remaining Gitmeid / BetrLink fees:</b> {formatCurrency(gitmeidFeePayment('2027-01'))}/month through January, then {formatCurrency(gitmeidFeePayment('2027-02'))}/month February–May 2027; {formatCurrency(gitmeidFeePayment('2027-06'))} afterward. Creditor debts remain paid off.</li>
-            <li><b>From April 2027:</b> both vacation loans are expected to be cleared. Student loan payments and other regular minimums continue.</li>
+            <li><b>From February 2027:</b> no vacation loan payments remain. Student loan payments and other regular minimums continue.</li>
           </ul>
         </details>
       </div>

@@ -57,4 +57,5 @@
 - [x] Home Purchase: stop daily home alerts
 - [ ] Real Estate: homeownership budget still plans $1,933.96 for the mortgage; payment is $1,987.71 with the $228.75 insurance (awaiting go-ahead)
 - [x] Home Purchase: record lender-confirmed $9,000 seller credit; add vacation loan payoff to closing checklist
-- [ ] Vacation loans 2306/3004: set balances to $0 and clear January–March 2027 payments (awaiting whether paid and from which money)
+- [x] Vacation loans: 2306 paid, 3004 $1,700 due January 4; budgets, debt cards and payoff section updated
+- [ ] Vacation Loan 3004: set to $0 once Lyman confirms the January 4 payoff

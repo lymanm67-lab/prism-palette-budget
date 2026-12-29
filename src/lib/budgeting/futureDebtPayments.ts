@@ -14,14 +14,9 @@ export function gitmeidFeePayment(month: string): number {
   return 0;
 }
 
-/** Confirmed January–April 2027 budget payments; estimates are not actual repayments.
- *  Loan 3004: regular $228.47 + $878.77 extra monthly from Jan 30 (Feb extra $750), est. payoff March. */
-const LOAN_3004: Record<string, number> = {
-  '2027-01-01': 1107.24,
-  '2027-02-01': 978.47,
-  '2027-03-01': 551.73,
-  '2027-04-01': 0,
-};
+/** Confirmed Dec 29, 2026: Loan 2306 is paid off; Loan 3004's $1,700 balance is paid in full by January 4, 2027. */
+export const LOAN_3004_PAYOFF = { balance: 1700, asOf: '2026-12-29', payBy: '2027-01-04' };
+const LOAN_3004: Record<string, number> = { '2027-01-01': LOAN_3004_PAYOFF.balance };
 
 export function futureDebtPayments(month: string) {
   if (month < '2027-01-01' || month > '2027-04-01') return null;
@@ -37,27 +32,22 @@ export function futureDebtPayments(month: string) {
   };
 }
 
-/** Payoff month implied by the confirmed extra-payment schedule (see budget rows). */
+/** Confirmed payoff month for the vacation loans. */
 export function scheduledPayoffLabel(name: string): string | null {
   if (/2306/.test(name)) return 'Dec 2026';
-  if (/3004/.test(name)) return 'Mar 2027';
+  if (/3004/.test(name)) return 'Jan 2027';
   return null;
 }
 
-/** Human-readable summary of the confirmed extra payments that accelerate payoff. */
+/** Human-readable summary of the confirmed payoff. */
 export function scheduledExtraNote(name: string): string | null {
-  if (/2306/.test(name)) {
-    return '+$553.00 extra Nov 30 and +$102.15 extra Dec 30 on top of the regular $155.43 payment';
-  }
-  if (/3004/.test(name)) {
-    return '+$878.77 extra Jan 30 and +$750.00 extra Feb 28 on top of the regular $228.47 payment';
-  }
+  if (/3004/.test(name)) return '$1,700 payoff by January 4 from salary and quarterly fees';
   return null;
 }
 
-/** Estimated interest saved by the confirmed extra-payment schedule vs regular payments only (35.99% APR). */
+/** Estimated interest saved vs regular payments only (35.99% APR); 3004: $1,700 paid January 4 vs $228.47 a month. */
 export function scheduledInterestSaved(name: string): number | null {
   if (/2306/.test(name)) return 53.3;
-  if (/3004/.test(name)) return 442.08;
+  if (/3004/.test(name)) return 243.15;
   return null;
 }

@@ -39,7 +39,7 @@ describe('confirmed January–April debt payments', () => {
     expect(betrlinkSplit(375)).toEqual({ personal: 236.25, business: 138.75 });
     expect(betrlinkSplit(573)).toEqual({ personal: 360.99, business: 212.01 });
   });
-  it('applies Loan 3004 extra payments ($878.77 Jan/Mar, $750 Feb) with March payoff', () => {
-    expect(months.map(m => futureDebtPayments(m)?.vacation3004)).toEqual([1107.24, 978.47, 551.73, 0]);
+  it('pays off the $1,700 Loan 3004 balance in January with nothing after', () => {
+    expect(months.map(m => futureDebtPayments(m)?.vacation3004)).toEqual([1700, 0, 0, 0]);
   });
 });

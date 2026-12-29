@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_STATE, LOAN_2306, LOAN_3006, monthly3006, plan2306, schedule3006 } from './vacationLoanPayoff';
+import { DEFAULT_STATE, LOAN_2306, LOAN_3006, monthly3006, payoff3004, plan2306, schedule3006 } from './vacationLoanPayoff';
 
 describe('vacation loan payoff', () => {
   it('2306 planned funding totals $601.20 with MyUSA fixed at $151', () => {
@@ -35,5 +35,10 @@ describe('vacation loan payoff', () => {
   });
   it('lender-confirmed zero stops future payments', () => {
     expect(schedule3006({ ...DEFAULT_STATE.l3006, asOf: '2026-11-30', postingDay: 30, lenderZero: true }, true).rows).toHaveLength(0);
+  });
+  it('3004: $1,700 on December 29 needs about $10 interest by January 4, unless a valid quote is entered', () => {
+    expect(payoff3004(null, '')).toEqual({ quoted: false, interest: 10.06, total: 1710.06 });
+    expect(payoff3004(1712.5, '2027-01-05')).toEqual({ quoted: true, interest: 12.5, total: 1712.5 });
+    expect(payoff3004(1712.5, '2026-12-31').quoted).toBe(false);
   });
 });
