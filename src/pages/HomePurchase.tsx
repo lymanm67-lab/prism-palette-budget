@@ -434,7 +434,7 @@ export default function HomePurchase() {
                 <Kpi label="Prepaid interest" value={usd(c.prepaidInterest, 2)} sub={`${usd(c.dailyInterest, 2)}/day displayed · ${e.prepaidDays} days at ${e.ratePct}% · full precision used`} />
                 <Kpi label="Deposit credited once" value={usd(e.deposit, 2)} sub="Uses the deposit in your closing quote" />
               </div>
-              <p className="mt-3 text-sm text-prism-amber">The listed fees total {usd(c.listedTotal, 2)} after recalculation. Your quoted total includes an unexplained {usd(c.unexplained, 2)} difference, retained in this estimate—not assigned to an invented fee. Ask the lender to reconcile it.</p>
+              {c.unexplained !== 0 ? <p className="mt-3 text-sm text-prism-amber">The listed fees total {usd(c.listedTotal, 2)} after recalculation. Your quoted total includes an unexplained {usd(c.unexplained, 2)} difference, retained in this estimate—not assigned to an invented fee. Ask the lender to reconcile it.</p> : <p className="mt-3 text-sm text-muted-foreground">All listed fees reconcile to the quoted total before the interest adjustment. Discount points are included as a separate origination charge; their amount still needs lender confirmation at your chosen rate.</p>}
               <p className="mt-2 text-sm text-muted-foreground">The {usd(e.appraisalPaid, 2)} appraisal was already paid. It is not deducted again because your supplied cash-to-close breakdown does not identify a separate paid-before-closing credit. Confirm its treatment with the lender. Blank mortgage-insurance and property-tax prepaid fields remain unknown; lender credits were not specified.</p>
               <div className="grid gap-3 md:grid-cols-3 mt-4">{fields.map(([key, label]) => <div key={key}><Label htmlFor={`cash-${key}`}>{label}</Label><Input id={`cash-${key}`} type="number" step="any" value={e[key]} onChange={ev => { if (ev.target.value !== '') cashQuote.setValue({ ...e, [key]: +ev.target.value }); }} /></div>)}</div>
             </Section>
@@ -446,7 +446,7 @@ export default function HomePurchase() {
               <dl className="space-y-2 text-sm">{[
                 ['D. Total listed loan costs (A + B + C)', c.groups.A + c.groups.B + c.groups.C],
                 ['I. Total listed other costs (E + F + G + H)', c.groups.E + c.groups.F + c.groups.G + c.groups.H],
-                ['Unexplained difference in original quote', c.unexplained], ['J. Recalculated total closing costs', c.total],
+                ...(c.unexplained !== 0 ? [['Unexplained difference in original quote', c.unexplained]] : []), ['J. Recalculated total closing costs', c.total],
                 ['Closing costs financed', -e.financedCosts], ['Down payment / funds from borrower', e.downPayment], ['Deposit', -e.deposit],
                 ['Funds for borrower', -e.fundsForBorrower], ['Seller credits', -e.sellerCredits], ['Adjustments and other credits', -e.otherCredits], ['Estimated cash to close', c.cash],
               ].map(([label, value]) => <div key={label} className="flex justify-between gap-3"><dt>{label}</dt><dd className="font-semibold">{usd(value as number, 2)}</dd></div>)}</dl>

@@ -8,6 +8,17 @@ const quote: ClosingEstimate = {
   items: [1750, 495, 780, 700, 85, 3665, 260, 60, 40, 856, 300, 150, 196, 869, 1627, 1051, 407, 938, 741].map((amount, i) => ({ name: `Fee ${i}`, amount, group: 'A', interest: i === 15 })),
 };
 describe('provided closing estimate', () => {
+  it('reconciles the December 22 PDF including points, re-inspection and updated insurance and credits', () => {
+    const updated = { ...quote, quotedTotal: 20963, quotedListedTotal: 20963, otherCredits: 4012,
+      items: quote.items.map((i, n) => n === 14 ? { ...i, amount: 2745 } : n === 16 ? { ...i, amount: 686 } : i).concat([
+        { name: 'Discount points (2.063%)', group: 'A', amount: 4396, interest: false },
+        { name: 'Appraisal Re-Inspection Fee', group: 'B', amount: 200, interest: false },
+      ]) };
+    const result = closingEstimate(updated);
+    expect(result.unexplained).toBe(0);
+    expect(result.total).toBe(20836.36);
+    expect(result.cash).toBe(10755.36);
+  });
   it('uses 6.6% on $213,000 for 24 days without rounding daily interest first', () => {
     expect(closingEstimate(quote).dailyInterest).toBe(38.52);
     expect(closingEstimate(quote).prepaidInterest).toBe(924.36);
