@@ -45,4 +45,4 @@
 - [x] Add the $233,000 Mineola home and $213,000 mortgage to Net Worth; record January 7 closing and the $700 paid FHA inspection/appraisal
 - [x] Classify and verify the $1,015 earnest-money transaction as a home-purchase escrow transfer, not spending
 - [x] Add the full Akron address to the existing home asset without duplicating its value or mortgage
-- [ ] Separate Amazon furniture from moving supplies (awaiting purchase dates/amounts or receipts)
+- [x] Classify all Amazon transactions November 30–December 29, 2026 as Personal Home Furnishings per the supplied date range; retain refunds and earlier purchases unchanged
