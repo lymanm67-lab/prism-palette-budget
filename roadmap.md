@@ -60,5 +60,4 @@
 - [x] Home Purchase: record lender-confirmed $9,000 seller credit; add vacation loan payoff to closing checklist
 - [x] Vacation loans: 2306 paid, 3004 $1,700 due January 4; budgets, debt cards and payoff section updated
 - [ ] Vacation Loan 3004: set to $0 once Lyman confirms the January 4 payoff
-- [x] Income: record the $6,500 speaking fee's 20% manager cut ($1,300); 2026 totals now $87,460.14 cash received and $93,371.81 earned
-- [x] Income: confirm the $5,200 Greek University speaking deposit is already net of its 20% manager cut; speaking stays $10,400, totals unchanged
+- [x] Income: combine the November speaking fee and December 24 Greek University deposit as one $6,500 job; 20% manager fee is $1,300 and net income is $5,200; 2026 totals are $82,260.14 cash received and $88,171.81 earned
