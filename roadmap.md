@@ -62,3 +62,5 @@
 - [ ] Vacation Loan 3004: set to $0 once Lyman confirms the January 4 payoff
 - [x] Income: combine the November speaking fee and December 24 Greek University deposit as one $6,500 job; 20% manager fee is $1,300 and net income is $5,200
 - [x] Income: exclude $2,481 tax refunds per latest instruction; 2026 income goal is $88,171.81 including December salary ($82,260.14 before January paycheck); compare 2025 taxable wages and business receipts with 2026 figures separately because wage bases differ
+- [x] Move $832.60 of 2026 business costs out of personal categories (GoDaddy, Bolt, shares of rent, GEICO, Verizon)
+- [ ] Add 2026 business costs paid outside connected accounts (waiting on Lyman for details: legal/tax help, travel, mileage, advertising)
