@@ -60,5 +60,5 @@
 - [x] Home Purchase: record lender-confirmed $9,000 seller credit; add vacation loan payoff to closing checklist
 - [x] Vacation loans: 2306 paid, 3004 $1,700 due January 4; budgets, debt cards and payoff section updated
 - [ ] Vacation Loan 3004: set to $0 once Lyman confirms the January 4 payoff
-- [x] Income: combine the November speaking fee and December 24 Greek University deposit as one $6,500 job; 20% manager fee is $1,300 and net income is $5,200; 2026 totals are $82,260.14 cash received and $88,171.81 earned
-- [x] Income: record the 2025 tax refunds received in 2026 — federal $921 + Ohio $1,560 = $2,481; kept out of the 2026 earnings totals
+- [x] Income: combine the November speaking fee and December 24 Greek University deposit as one $6,500 job; 20% manager fee is $1,300 and net income is $5,200
+- [x] Income: count the 2025 tax refunds received in 2026 — federal $921 + Ohio $1,560 = $2,481; 2026 totals are $84,741.14 cash received and $90,652.81 including December salary
