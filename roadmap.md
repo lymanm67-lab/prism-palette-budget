@@ -54,6 +54,7 @@
 - [x] Review all 26 Home Purchase tabs; load 489 Mineola contract, appraisal and Loan Estimate facts; compare ceilings before property tax
 - [x] Home Purchase: record $12,888 cash available for closing
 - [x] Home Purchase: record Bridgecrest as Lyman's son's loan (co-signer, affidavit Dec 28), kept out of debt-to-income
+- [x] Home Purchase: note on the Bridgecrest affidavit that the December payment was repaid by his son
 - [x] Home Purchase: stop daily home alerts
 - [ ] Real Estate: homeownership budget still plans $1,933.96 for the mortgage; payment is $1,987.71 with the $228.75 insurance (awaiting go-ahead)
 - [x] Home Purchase: record lender-confirmed $9,000 seller credit; add vacation loan payoff to closing checklist
